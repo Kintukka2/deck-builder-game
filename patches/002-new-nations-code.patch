@@ -1,0 +1,235 @@
+diff --git a/Assets/Scripts/Assembly-CSharp/CWLandscapeFillCards.cs b/Assets/Scripts/Assembly-CSharp/CWLandscapeFillCards.cs
+index ffeafdd7..e1c4d6a7 100644
+--- a/Assets/Scripts/Assembly-CSharp/CWLandscapeFillCards.cs
++++ b/Assets/Scripts/Assembly-CSharp/CWLandscapeFillCards.cs
+@@ -77,6 +77,12 @@ public class CWLandscapeFillCards : MonoBehaviour
+ 			return KFFLocalization.Get("!!FACTION_SAND");
+ 		case LandscapeType.Swamp:
+ 			return KFFLocalization.Get("!!FACTION_SWAMP");
++		case LandscapeType.Emerald:
++			return KFFLocalization.Get("!!FACTION_EMERALD");
++		case LandscapeType.Frostfang:
++			return KFFLocalization.Get("!!FACTION_FROSTFANG");
++		case LandscapeType.Sapphire:
++			return KFFLocalization.Get("!!FACTION_SAPPHIRE");
+ 		default:
+ 			return t.ToString();
+ 		}
+diff --git a/Assets/Scripts/Assembly-CSharp/CWQuestLandscapes.cs b/Assets/Scripts/Assembly-CSharp/CWQuestLandscapes.cs
+index 6e7143f5..b32ddfa5 100644
+--- a/Assets/Scripts/Assembly-CSharp/CWQuestLandscapes.cs
++++ b/Assets/Scripts/Assembly-CSharp/CWQuestLandscapes.cs
+@@ -80,6 +80,12 @@ public class CWQuestLandscapes : MonoBehaviour
+ 			return sprite_Swamp;
+ 		case "Sand":
+ 			return sprite_Sand;
++		case "Emerald":
++			return sprite_Corn;
++		case "Frostfang":
++			return sprite_Cotton;
++		case "Sapphire":
++			return sprite_Plains;
+ 		default:
+ 			return "CW_Grey";
+ 		}
+@@ -123,7 +129,7 @@ public class CWQuestLandscapes : MonoBehaviour
+ 
+ 	private string GetSprite(LandscapeType land)
+ 	{
+-		switch (land)
++		switch (land.VisualBase())
+ 		{
+ 		case LandscapeType.Corn:
+ 			return sprite_Corn;
+diff --git a/Assets/Scripts/Assembly-CSharp/CWTBDragToMove.cs b/Assets/Scripts/Assembly-CSharp/CWTBDragToMove.cs
+index f3717ba6..2a15a7ec 100644
+--- a/Assets/Scripts/Assembly-CSharp/CWTBDragToMove.cs
++++ b/Assets/Scripts/Assembly-CSharp/CWTBDragToMove.cs
+@@ -603,6 +603,12 @@ public class CWTBDragToMove : MonoBehaviour
+ 			return Faction.Swamp;
+ 		case LandscapeType.Plains:
+ 			return Faction.Plains;
++		case LandscapeType.Emerald:
++			return Faction.Emerald;
++		case LandscapeType.Frostfang:
++			return Faction.Frostfang;
++		case LandscapeType.Sapphire:
++			return Faction.Sapphire;
+ 		default:
+ 			return Faction.Universal;
+ 		}
+diff --git a/Assets/Scripts/Assembly-CSharp/Faction.cs b/Assets/Scripts/Assembly-CSharp/Faction.cs
+index e8b8b327..5c33530c 100644
+--- a/Assets/Scripts/Assembly-CSharp/Faction.cs
++++ b/Assets/Scripts/Assembly-CSharp/Faction.cs
+@@ -1,9 +1,12 @@
+ public enum Faction
+ {
+-	Corn,
+-	Plains,
+-	Swamp,
+-	Cotton,
+-	Sand,
+-	Universal
++	Corn = 0,
++	Plains = 1,
++	Swamp = 2,
++	Cotton = 3,
++	Sand = 4,
++	Universal = 5,
++	Emerald = 6,
++	Frostfang = 7,
++	Sapphire = 8
+ }
+diff --git a/Assets/Scripts/Assembly-CSharp/FlippedLandscapeScript.cs b/Assets/Scripts/Assembly-CSharp/FlippedLandscapeScript.cs
+index 07f59242..0b27ca38 100644
+--- a/Assets/Scripts/Assembly-CSharp/FlippedLandscapeScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/FlippedLandscapeScript.cs
+@@ -111,6 +111,12 @@ public class FlippedLandscapeScript : MonoBehaviour
+ 			return Faction.Swamp;
+ 		case LandscapeType.Plains:
+ 			return Faction.Plains;
++		case LandscapeType.Emerald:
++			return Faction.Emerald;
++		case LandscapeType.Frostfang:
++			return Faction.Frostfang;
++		case LandscapeType.Sapphire:
++			return Faction.Sapphire;
+ 		default:
+ 			return Faction.Universal;
+ 		}
+diff --git a/Assets/Scripts/Assembly-CSharp/GameState.cs b/Assets/Scripts/Assembly-CSharp/GameState.cs
+index affee8ed..38c38c7b 100644
+--- a/Assets/Scripts/Assembly-CSharp/GameState.cs
++++ b/Assets/Scripts/Assembly-CSharp/GameState.cs
+@@ -13,7 +13,7 @@ public class GameState
+ 
+ 	public const int LANE_COUNT = 4;
+ 
+-	public const int LANDSCAPE_TYPES = 5;
++	public const int LANDSCAPE_TYPES = 8;
+ 
+ 	public const int ACTION_POINT_VALUE = 1;
+ 
+diff --git a/Assets/Scripts/Assembly-CSharp/LandscapeManagerScript.cs b/Assets/Scripts/Assembly-CSharp/LandscapeManagerScript.cs
+index 26cd689b..23f63edc 100644
+--- a/Assets/Scripts/Assembly-CSharp/LandscapeManagerScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/LandscapeManagerScript.cs
+@@ -136,7 +136,7 @@ public class LandscapeManagerScript : MonoBehaviour
+ 				{
+ 					count = 2;
+ 				}
+-				switch (array[n].LandscapeIdx)
++				switch (array[n].LandscapeIdx.VisualBase())
+ 				{
+ 				case LandscapeType.Corn:
+ 					gameObject = corns[num3];
+@@ -195,7 +195,7 @@ public class LandscapeManagerScript : MonoBehaviour
+ 			for (int j = 0; j < 4; j++)
+ 			{
+ 				GameObject gameObject = null;
+-				switch (GameInstance.GetLandscapeType(i, j))
++				switch (GameInstance.GetLandscapeType(i, j).VisualBase())
+ 				{
+ 				case LandscapeType.Corn:
+ 					gameObject = corns[j];
+diff --git a/Assets/Scripts/Assembly-CSharp/LandscapePreviewScript.cs b/Assets/Scripts/Assembly-CSharp/LandscapePreviewScript.cs
+index eb7c7c78..0b1fb3c9 100644
+--- a/Assets/Scripts/Assembly-CSharp/LandscapePreviewScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/LandscapePreviewScript.cs
+@@ -115,7 +115,7 @@ public class LandscapePreviewScript : MonoBehaviour
+ 
+ 	private string GetArtSprite()
+ 	{
+-		switch (type)
++		switch (type.VisualBase())
+ 		{
+ 		case LandscapeType.Corn:
+ 			return sprite_Corn;
+@@ -135,7 +135,7 @@ public class LandscapePreviewScript : MonoBehaviour
+ 	private string GetFrameSprite()
+ 	{
+ 		string text = null;
+-		switch (type)
++		switch (type.VisualBase())
+ 		{
+ 		case LandscapeType.Corn:
+ 			text = "Corn";
+@@ -174,6 +174,12 @@ public class LandscapePreviewScript : MonoBehaviour
+ 			return name_Plains;
+ 		case LandscapeType.Sand:
+ 			return name_Sand;
++		case LandscapeType.Emerald:
++			return KFFLocalization.Get("!!FACTION_EMERALD");
++		case LandscapeType.Frostfang:
++			return KFFLocalization.Get("!!FACTION_FROSTFANG");
++		case LandscapeType.Sapphire:
++			return KFFLocalization.Get("!!FACTION_SAPPHIRE");
+ 		default:
+ 			return string.Empty;
+ 		}
+diff --git a/Assets/Scripts/Assembly-CSharp/LandscapeType.cs b/Assets/Scripts/Assembly-CSharp/LandscapeType.cs
+index d06b6350..a4cc1038 100644
+--- a/Assets/Scripts/Assembly-CSharp/LandscapeType.cs
++++ b/Assets/Scripts/Assembly-CSharp/LandscapeType.cs
+@@ -1,9 +1,12 @@
+ public enum LandscapeType
+ {
+-	Corn,
+-	Plains,
+-	Swamp,
+-	Cotton,
+-	Sand,
+-	None
++	Corn = 0,
++	Plains = 1,
++	Swamp = 2,
++	Cotton = 3,
++	Sand = 4,
++	None = 5,
++	Emerald = 6,
++	Frostfang = 7,
++	Sapphire = 8
+ }
+diff --git a/Assets/Scripts/Assembly-CSharp/ManualLandscapeScript.cs b/Assets/Scripts/Assembly-CSharp/ManualLandscapeScript.cs
+index 67e7096b..104fd62b 100644
+--- a/Assets/Scripts/Assembly-CSharp/ManualLandscapeScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/ManualLandscapeScript.cs
+@@ -58,7 +58,7 @@ public class ManualLandscapeScript : MonoBehaviour
+ 	public void Init(ManualLandscapeToggle toggle)
+ 	{
+ 		LandscapeType landscapeType = ((toggle.LaneID == 1) ? lane1 : ((toggle.LaneID == 2) ? lane2 : ((toggle.LaneID == 3) ? lane3 : ((toggle.LaneID != 4) ? LandscapeType.None : lane4))));
+-		switch (landscapeType)
++		switch (landscapeType.VisualBase())
+ 		{
+ 		case LandscapeType.Corn:
+ 			if (toggle.LandscapeArt != null)
+@@ -125,7 +125,7 @@ public class ManualLandscapeScript : MonoBehaviour
+ 	public void ToggleLandscape(ManualLandscapeToggle toggle)
+ 	{
+ 		LandscapeType landscapeType = ((toggle.LaneID == 1) ? lane1 : ((toggle.LaneID == 2) ? lane2 : ((toggle.LaneID == 3) ? lane3 : ((toggle.LaneID != 4) ? LandscapeType.None : lane4))));
+-		switch (landscapeType)
++		switch (landscapeType.VisualBase())
+ 		{
+ 		case LandscapeType.Corn:
+ 			landscapeType = LandscapeType.Cotton;
+diff --git a/Assets/Scripts/Assembly-CSharp/PanelManagerDeck.cs b/Assets/Scripts/Assembly-CSharp/PanelManagerDeck.cs
+index 6165087d..d61f41a5 100644
+--- a/Assets/Scripts/Assembly-CSharp/PanelManagerDeck.cs
++++ b/Assets/Scripts/Assembly-CSharp/PanelManagerDeck.cs
+@@ -245,6 +245,15 @@ public class PanelManagerDeck : MonoBehaviour
+ 		case Faction.Swamp:
+ 			result = KFFLocalization.Get("!!FACTION_SWAMP");
+ 			break;
++		case Faction.Emerald:
++			result = KFFLocalization.Get("!!FACTION_EMERALD");
++			break;
++		case Faction.Frostfang:
++			result = KFFLocalization.Get("!!FACTION_FROSTFANG");
++			break;
++		case Faction.Sapphire:
++			result = KFFLocalization.Get("!!FACTION_SAPPHIRE");
++			break;
+ 		case Faction.Universal:
+ 			result = KFFLocalization.Get("!!FACTION_UNIVERSAL");
+ 			break;

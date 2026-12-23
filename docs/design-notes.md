@@ -89,9 +89,17 @@ keeping the existing enum numbers stable because scenes and prefabs store them a
 | Cotton | Skybound Order | Clouds |
 | Corn | Jade Dynasty | Golden highlands |
 | Universal | Mercenary | Plays in any lane |
-| (stage 2) | Emerald Collective, Frostfang Clans, Sapphire Armada | New enum values |
+| Emerald (new) | Emerald Collective | Forest rangers |
+| Frostfang (new) | Frostfang Clans | Snow, mountain |
+| Sapphire (new) | Sapphire Armada | Coast, river |
 
-Known leftovers: the 3D landscapes, lane highlight effects, card art and card names are still
+Stage 2 adds the three new nations as new `Faction` / `LandscapeType` values (numbers 6, 7, 8,
+so `Universal` and `None` stay at 5 and the numbers stored in scenes stay valid). Until they have
+art, each new nation borrows an original landscape's look: Emerald uses Corn, Frostfang uses
+Cotton, Sapphire uses Plains (see `NationExtensions.VisualBase`). Game rules use the real type.
+
+Known leftovers: the deck builder's landscape picker UI still only has the original five slots,
+new nations have no cards yet, and the 3D landscapes, lane highlight effects, card art and card names are still
 the original Card Wars art until the art pass.
 
 ## Workflow
