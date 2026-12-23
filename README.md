@@ -1,1 +1,34 @@
 # deck-builder-game
+
+Private experiment: a roguelite deck-builder about medieval armies riding dinosaurs, built
+on top of a local copy of a Card Wars port and replaced piece by piece.
+
+Design decisions so far: [docs/design-notes.md](docs/design-notes.md)
+
+## How this repo works
+
+This repo is small on purpose. It does not contain the port. It contains only what we change.
+
+| Path | What it is |
+|---|---|
+| `PORT_COMMIT` | The exact port commit we build on |
+| `UNITY_VERSION` | The Unity Editor version the project needs |
+| `overlay/` | Our changed or added files, using the project's own paths |
+| `setup.sh` | Builds `unity-project/` = port + overlay |
+| `tools/capture.sh` | Copies your edits from `unity-project/` back into `overlay/` |
+
+## First-time setup (Windows: use Git Bash)
+
+```bash
+PORT_SOURCE=/path/to/your/local/port ./setup.sh    # uses your own copy of the port
+# or, without PORT_SOURCE, it downloads the pinned commit (about 400 MB)
+```
+
+Then install Unity **6000.0.85f2** in Unity Hub (exactly that version, not 6.7), and add
+`unity-project/` as a project.
+
+## Round trip
+
+1. We change data or code in `overlay/` and push.
+2. You pull and run `./setup.sh` to re-apply the overlay.
+3. If you edit inside Unity, run `tools/capture.sh`, commit `overlay/`, and push.

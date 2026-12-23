@@ -1,0 +1,9 @@
+# Built by ./setup.sh from the pinned port + overlay/. Never commit it.
+/unity-project/
+# Any local copies of the port
+/cardwars-port/
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
