@@ -80,6 +80,13 @@ if [ -f "$OVERLAY/.deletions" ]; then
   done < "$OVERLAY/.deletions"
 fi
 
+# 3. Run the patch scripts (small, repeatable edits to the port's own text files).
+for patch in "$ROOT"/patches/*.sh; do
+  [ -e "$patch" ] || continue
+  echo "Patch: $(basename "$patch")"
+  bash "$patch" "$DEST"
+done
+
 touch "$DEST/.git/overlay-applied"
 echo
 echo "Done. Next:"

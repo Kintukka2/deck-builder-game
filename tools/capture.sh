@@ -23,6 +23,15 @@ die() { echo "error: $*" >&2; exit 1; }
 cd "$DEST"
 mapfile -d '' changed < <("${GIT[@]}" ls-files -m -o --exclude-standard -z)
 mapfile -d '' deleted < <("${GIT[@]}" ls-files -d -z)
+# Files owned by patches/*.sh are rebuilt by setup.sh, so they must not be copied into overlay/.
+if [ -f "$ROOT/patches/touched.txt" ]; then
+  kept=()
+  for f in "${changed[@]}"; do
+    [ -n "$f" ] || continue
+    if ! grep -qxF -- "$f" "$ROOT/patches/touched.txt"; then kept+=("$f"); fi
+  done
+  changed=("${kept[@]}")
+fi
 total=$(( ${#changed[@]} + ${#deleted[@]} ))
 echo "Changed or new files: ${#changed[@]}   Deleted files: ${#deleted[@]}"
 

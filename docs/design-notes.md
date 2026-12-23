@@ -75,6 +75,25 @@ rider-only or mount-only effects. Pale Covenant: the mount outlives the rider.
   named unit; two nations' cards can fuse into a hybrid mercenary.
 - No real-money tiers, stamina timers or gem sinks.
 
+## Prototype mapping: Card Wars factions to our nations
+
+The port has five landscapes/factions. Stage 1 re-themes them as five nations (names and
+colours only, no code change, in `patches/001-nation-names.sh`). Stage 2 adds the other three,
+keeping the existing enum numbers stable because scenes and prefabs store them as raw numbers.
+
+| Port internal name | Nation (stage 1) | Why |
+|---|---|---|
+| Plains | Iron Dominion | Open ground, armies |
+| Sand | Ivory Sultanate | Desert |
+| Swamp | Pale Covenant | Dark, graveyard feel |
+| Cotton | Skybound Order | Clouds |
+| Corn | Jade Dynasty | Golden highlands |
+| Universal | Mercenary | Plays in any lane |
+| (stage 2) | Emerald Collective, Frostfang Clans, Sapphire Armada | New enum values |
+
+Known leftovers: the 3D landscapes, lane highlight effects, card art and card names are still
+the original Card Wars art until the art pass.
+
 ## Workflow
 
 - The Card Wars port is a decompiled commercial game: reference and prototype base only, never
