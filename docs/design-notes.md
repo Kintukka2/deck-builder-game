@@ -102,6 +102,22 @@ Known leftovers: the deck builder's landscape picker UI still only has the origi
 new nations have no cards yet, and the 3D landscapes, lane highlight effects, card art and card names are still
 the original Card Wars art until the art pass.
 
+## Stage 3: first cards for the new nations (placeholders)
+
+`patches/003-new-nation-cards.sh` adds 18 creatures, 6 per new nation, cloned from existing
+creatures (same stats, effects and art, new names), plus a 12-card enemy deck
+`Nations_Test_Deck` (Emerald / Frostfang / Sapphire lanes) that quest 2 now fights. Winning
+drops the new cards into your collection.
+
+| Nation | Cards (cost order) | Cloned from faction |
+|---|---|---|
+| Emerald Collective | Emerald Scout, Treetop Archer, Raptor Flanker, Shade Agent, Warden of the Grove, Canopy Sentinel | Corn |
+| Frostfang Clans | Frostfang Raider, Rimefeather Charger, Longhouse Berserker, Woolly Rhino Guard, Glacier Warchief, Skald of the North | Cotton |
+| Sapphire Armada | Sapphire Marine, Spinosaur Reaver, Tide Captain, Armada Gunner, Admiral of the Deep, Marsh Ranger | Plains |
+
+The effects are the donor card's, so they do not yet fit the names. Real card design replaces
+them. The deck builder cannot pick the new landscapes yet (its picker has five slots).
+
 ## Workflow
 
 - The Card Wars port is a decompiled commercial game: reference and prototype base only, never

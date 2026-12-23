@@ -10,4 +10,7 @@ Assets/Scripts/Assembly-CSharp/LandscapePreviewScript.cs
 Assets/Scripts/Assembly-CSharp/LandscapeType.cs
 Assets/Scripts/Assembly-CSharp/ManualLandscapeScript.cs
 Assets/Scripts/Assembly-CSharp/PanelManagerDeck.cs
+Assets/StreamingAssets/Blueprints/db_Creatures.json
+Assets/StreamingAssets/Blueprints/db_Decks.json
 Assets/StreamingAssets/Blueprints/db_Faction.json
+Assets/StreamingAssets/Blueprints/db_Quest.json

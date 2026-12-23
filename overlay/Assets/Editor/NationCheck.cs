@@ -44,6 +44,33 @@ public static class NationCheck
 				}
 			}
 		}
+		// The game's own card and enemy-deck loaders must accept the new cards and the test deck.
+		var cards = CardDataManager.Instance.Load();
+		while (cards.MoveNext()) { }
+		var decks = AIDeckManager.Instance.Load();
+		while (decks.MoveNext()) { }
+		int newCards = 0;
+		foreach (Faction nation in new[] { Faction.Emerald, Faction.Frostfang, Faction.Sapphire })
+		{
+			int count = 0;
+			foreach (string id in new[] { "EmeraldScout", "TreetopArcher", "RaptorFlanker", "ShadeAgent", "WardenoftheGrove", "CanopySentinel",
+				"FrostfangRaider", "RimefeatherCharger", "LonghouseBerserker", "WoollyRhinoGuard", "GlacierWarchief", "SkaldoftheNorth",
+				"SapphireMarine", "SpinosaurReaver", "TideCaptain", "ArmadaGunner", "AdmiraloftheDeep", "MarshRanger" })
+			{
+				CardForm form = CardDataManager.Instance.GetCard("Creature_NC_" + id, false);
+				if (form != null && form.Faction == nation) count++;
+			}
+			report.AppendLine("cards for " + nation + ": " + count);
+			newCards += count;
+		}
+		if (newCards != 18) { bad++; report.AppendLine("expected 18 new cards, found " + newCards); }
+		Deck testDeck = AIDeckManager.Instance.GetDeck("Nations_Test_Deck");
+		if (testDeck == null) { bad++; report.AppendLine("Nations_Test_Deck not found"); }
+		else
+		{
+			report.AppendLine("Nations_Test_Deck: " + testDeck.CardCount() + " cards, lanes " + testDeck.GetLandscape(0) + "/" + testDeck.GetLandscape(1) + "/" + testDeck.GetLandscape(2) + "/" + testDeck.GetLandscape(3));
+			if (testDeck.CardCount() != 12) { bad++; report.AppendLine("expected 12 cards in the test deck"); }
+		}
 		if ((int)Faction.Universal != (int)LandscapeType.None)
 		{
 			report.AppendLine("Universal and None no longer line up");
