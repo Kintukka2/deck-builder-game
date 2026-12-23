@@ -1,0 +1,92 @@
+# Design notes
+
+Working notes from the research and planning sessions. Private experiment: a desktop
+roguelite deck-builder, prototyped on top of a local copy of a Card Wars port, to be
+rewritten piece by piece. These notes are the decisions so far, not a finished design.
+
+## Vision
+
+A roguelite deck-builder in the Card Wars lane format, themed as medieval armies riding
+dinosaurs (painterly 70s–80s fantasy-paperback look). Tape to Tape's run structure supplies
+the roguelite layer.
+
+## Eight nations (all in from the start)
+
+| Nation | Look | Mounts | Home terrain |
+|---|---|---|---|
+| Iron Dominion | Crusader knights, red and black, fortress walls | Armored T-rex, Triceratops | Plains / fortress |
+| Emerald Collective | Forest rangers, treehouse towers | Raptors | Forest |
+| Ivory Sultanate | Desert domes, caravans | Brachiosaurs with howdah towers | Desert |
+| Pale Covenant | Necromancers, green fire | Skeletal T-rex, Triceratops, Stegosaurus | Graveyard / night |
+| Frostfang Clans | Vikings | Feathered dinos, woolly rhino | Snow / mountain |
+| Sapphire Armada | Coastal warfare, ships | Spinosaurus | Coast / river |
+| Jade Dynasty | Samurai, pagodas | Ostrich-like dinos | Highlands |
+| Skybound Order | Goggled airmen, bombs | Pteranodons | Air |
+
+Plan: nations replace Card Wars' five factions and landscapes. A nation's cards can only be
+played in a lane of its terrain; neutral and mercenary cards play anywhere at a premium.
+
+## Ten unit roles (card types / keywords shared by every nation)
+
+Tyrant Riders (shock cavalry), Flankers (raptor cavalry), Breachers (Triceratops, break
+defenses), Royal Guard (elite Allosaurus), Skyback (pteranodon air), Powderbacks (cannon
+Ankylosaurus), Marsh Rangers (Plesiosaur amphibious), Shade Agents (stealth raptors), Siege
+Corps (Brachiosaur tower), River Reapers (Spinosaurus heavy cavalry). Each nation gets about
+6 of the 10, two of them signature.
+
+## Core mechanic: mount and rider
+
+A unit is a mount (body: health, attack, movement) plus a rider (tactical ability). When the
+mount dies, the rider survives as a weaker foot unit. Enables mount-swapping and
+rider-only or mount-only effects. Pale Covenant: the mount outlives the rider.
+
+## Battle rules (from Card Wars, to adapt)
+
+- 4 lanes per side; lane i faces enemy lane 3-i. One creature slot and one building slot per lane.
+- Hero HP; an unblocked creature hits the hero directly when its opposing lane is empty.
+- Cards cost points (0–5), points cap at 10. Hand 5 to start, max 7. Deck min 10, max 4 copies.
+- Once-per-turn creature ability ("floop") costs points. Rename to "order".
+- Leader with a cooldown ability (3–5 turns) becomes the commander.
+- Optional timing ring for Hit/Crit/Miss, with auto-resolve. Same idea as Tape to Tape's skill layer.
+- Deck-out: reshuffle and take damage (supply pressure).
+- AI: score every legal play by resulting board value and take the best.
+- Stat scale: keep Card Wars' numbers (ATK ~3, DEF ~13). DEF acts as health.
+
+## Roguelite layer (from Tape to Tape and the genre research)
+
+- Three acts, each ending in a boss warlord from one nation. Target run 45–90 minutes.
+- Nations are the starting squads; unlock the others over time.
+- Mercenary route: recruit from other nations mid-run.
+- Camp pit stops with characters: Stablemaster (mounts), Drillmaster (train), Chronicler
+  (talents), Field Surgeon, corrupt quartermaster (bribe), sacrifice a unit for a permanent bonus.
+- Commander order usable once or twice a battle.
+- Meta-progression widens options, it does not raise raw stats. Hades-style difficulty dial.
+- Hidden pity counters on rare drops. Optional battle objectives for bonus loot.
+- Chests can sit on lanes during battle and are looted after.
+
+## Chests, quality and fusion
+
+- Three chest tiers (working names): Supply, War, Royal.
+- Nation chests guarantee a card from one nation (Card Wars' "Carnival" chests).
+- Card quality: Standard, Gilded, Relic, plus one more rare tier (names to decide).
+- Luck resource earned in play replaces gems (reroll or lock a slot when opening).
+- Forge pit stop: fixed recipes of 1–3 ingredient cards make a named result for a cost.
+  Recipes unlock by progress and show as silhouettes until found. Rider plus mount fuse into a
+  named unit; two nations' cards can fuse into a hybrid mercenary.
+- No real-money tiers, stamina timers or gem sinks.
+
+## Workflow
+
+- The Card Wars port is a decompiled commercial game: reference and prototype base only, never
+  published. Everything is replaced over time; the clean rewrite is the fallback.
+- `overlay/` holds only the files we change. `setup.sh` builds `unity-project/` from the pinned
+  port commit plus the overlay. `tools/capture.sh` copies edits made in Unity back into `overlay/`.
+- Unity version: see `UNITY_VERSION`. The Unity Editor can't be run in the cloud session unless
+  sign-in and a license are set up there; otherwise the local machine is the build loop.
+
+## Open questions
+
+- Names for the third chest tier and the fourth quality tier.
+- Timing ring: keep, or auto-resolve only?
+- Run length target: 45 or 90 minutes.
+- Tone: serious war-painting, or lighter?
