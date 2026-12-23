@@ -13,7 +13,8 @@ This repo is small on purpose. It does not contain the port. It contains only wh
 |---|---|
 | `PORT_COMMIT` | The exact port commit we build on |
 | `UNITY_VERSION` | The Unity Editor version the project needs |
-| `overlay/` | Our changed or added files, using the project's own paths |
+| `patches/` | Small scripts that edit the port's text files (names, data). Preferred: they store only our edits |
+| `overlay/` | New files of ours, and changed binaries/scenes that can't be patched, using the project's own paths |
 | `setup.sh` | Builds `unity-project/` = port + overlay |
 | `tools/capture.sh` | Copies your edits from `unity-project/` back into `overlay/` |
 
@@ -31,4 +32,6 @@ Then install Unity **6000.0.85f2** in Unity Hub (exactly that version, not 6.7),
 
 1. We change data or code in `overlay/` and push.
 2. You pull and run `./setup.sh` to re-apply the overlay.
-3. If you edit inside Unity, run `tools/capture.sh`, commit `overlay/`, and push.
+3. If you edit inside Unity, run `tools/capture.sh`, commit `overlay/`, and push. Capture copies
+   whole changed files, so check `git status` first and prefer a patch script when the change is
+   to a text file (so we don't commit copies of the port's own content).

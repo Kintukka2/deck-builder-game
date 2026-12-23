@@ -1,0 +1,2 @@
+Assets/Resources/languages/EN_Names.bytes
+Assets/StreamingAssets/Blueprints/db_Faction.json
