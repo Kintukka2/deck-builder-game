@@ -118,6 +118,13 @@ drops the new cards into your collection.
 The effects are the donor card's, so they do not yet fit the names. Real card design replaces
 them. The deck builder cannot pick the new landscapes yet (its picker has five slots).
 
+## Nation matchups (already in the engine)
+
+Creature combat multiplies attack by a faction-vs-faction bonus from `db_RPS.json` (attack +
+attack * bonus). The port ships a five-faction cycle with every bonus at 0, so it is switched off.
+`patches/004-new-nations-combat.patch` sizes the table from the `Faction` enum. This is where
+rock-paper-scissors between our eight nations can go, as data only.
+
 ## Workflow
 
 - The Card Wars port is a decompiled commercial game: reference and prototype base only, never

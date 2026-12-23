@@ -16,4 +16,10 @@ public static class NationExtensions
 			return type;
 		}
 	}
+
+	// Faction and LandscapeType share the same numbers for every nation.
+	public static Faction VisualBase(this Faction faction)
+	{
+		return (faction == Faction.Universal) ? faction : (Faction)((LandscapeType)faction).VisualBase();
+	}
 }

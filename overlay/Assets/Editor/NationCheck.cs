@@ -44,6 +44,20 @@ public static class NationCheck
 				}
 			}
 		}
+		// Combat looks up attacker vs defender in this table; a missing entry stops all creature damage.
+		var rps = RPSMatrix.Instance.Load();
+		while (rps.MoveNext()) { }
+		int pairs = 0;
+		foreach (Faction attacker in Enum.GetValues(typeof(Faction)))
+		{
+			foreach (Faction defender in Enum.GetValues(typeof(Faction)))
+			{
+				try { float bonus = RPSMatrix.Instance.Factors[(int)attacker, (int)defender]; pairs++; }
+				catch (IndexOutOfRangeException) { bad++; report.AppendLine("no combat matchup for " + attacker + " vs " + defender); }
+			}
+		}
+		report.AppendLine("combat matchups readable: " + pairs);
+
 		// The game's own card and enemy-deck loaders must accept the new cards and the test deck.
 		var cards = CardDataManager.Instance.Load();
 		while (cards.MoveNext()) { }

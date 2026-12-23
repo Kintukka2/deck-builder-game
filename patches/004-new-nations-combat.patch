@@ -1,0 +1,47 @@
+diff --git a/Assets/Scripts/Assembly-CSharp/CWCommandCardFill.cs b/Assets/Scripts/Assembly-CSharp/CWCommandCardFill.cs
+index fa7ee564..fc867950 100644
+--- a/Assets/Scripts/Assembly-CSharp/CWCommandCardFill.cs
++++ b/Assets/Scripts/Assembly-CSharp/CWCommandCardFill.cs
+@@ -83,23 +83,23 @@ public class CWCommandCardFill : MonoBehaviour
+ 			case "BG":
+ 				if (card != null && card.Form != null)
+ 				{
+-					if (card.Form.Faction == Faction.Corn)
++					if (card.Form.Faction.VisualBase() == Faction.Corn)
+ 					{
+ 						uISprite.spriteName = "SummonPanelCorn";
+ 					}
+-					else if (card.Form.Faction == Faction.Plains)
++					else if (card.Form.Faction.VisualBase() == Faction.Plains)
+ 					{
+ 						uISprite.spriteName = "SummonPanelPlains";
+ 					}
+-					else if (card.Form.Faction == Faction.Cotton)
++					else if (card.Form.Faction.VisualBase() == Faction.Cotton)
+ 					{
+ 						uISprite.spriteName = "SummonPanelCotton";
+ 					}
+-					else if (card.Form.Faction == Faction.Sand)
++					else if (card.Form.Faction.VisualBase() == Faction.Sand)
+ 					{
+ 						uISprite.spriteName = "SummonPanelSand";
+ 					}
+-					else if (card.Form.Faction == Faction.Swamp)
++					else if (card.Form.Faction.VisualBase() == Faction.Swamp)
+ 					{
+ 						uISprite.spriteName = "SummonPanelSwamp";
+ 					}
+diff --git a/Assets/Scripts/Assembly-CSharp/RPSMatrix.cs b/Assets/Scripts/Assembly-CSharp/RPSMatrix.cs
+index 21434021..dcbbe258 100644
+--- a/Assets/Scripts/Assembly-CSharp/RPSMatrix.cs
++++ b/Assets/Scripts/Assembly-CSharp/RPSMatrix.cs
+@@ -32,7 +32,8 @@ public class RPSMatrix : ILoadable
+ 		{
+ 			yield return null;
+ 		}
+-		Factors = new float[6, 6];
++		int factionCount = Enum.GetNames(typeof(Faction)).Length;
++		Factors = new float[factionCount, factionCount];
+ 		Dictionary<string, object>[] array = data;
+ 		foreach (Dictionary<string, object> row in array)
+ 		{
