@@ -81,10 +81,19 @@ if [ -f "$OVERLAY/.deletions" ]; then
 fi
 
 # 3. Run the patch scripts (small, repeatable edits to the port's own text files).
-for patch in "$ROOT"/patches/*.sh; do
+for patch in "$ROOT"/patches/*.sh "$ROOT"/patches/*.patch; do
   [ -e "$patch" ] || continue
   echo "Patch: $(basename "$patch")"
-  bash "$patch" "$DEST"
+  case "$patch" in
+    *.sh) bash "$patch" "$DEST" ;;
+    *.patch)
+      # --ignore-whitespace so Windows line endings don't stop a patch applying
+      if "${GIT[@]}" -C "$DEST" apply --ignore-whitespace --check --reverse "$patch" 2>/dev/null; then
+        echo "  already applied"
+      else
+        "${GIT[@]}" -C "$DEST" apply --ignore-whitespace "$patch"
+      fi ;;
+  esac
 done
 
 touch "$DEST/.git/overlay-applied"

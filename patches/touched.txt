@@ -1,2 +1,13 @@
 Assets/Resources/languages/EN_Names.bytes
+Assets/Scripts/Assembly-CSharp/CWLandscapeFillCards.cs
+Assets/Scripts/Assembly-CSharp/CWQuestLandscapes.cs
+Assets/Scripts/Assembly-CSharp/CWTBDragToMove.cs
+Assets/Scripts/Assembly-CSharp/Faction.cs
+Assets/Scripts/Assembly-CSharp/FlippedLandscapeScript.cs
+Assets/Scripts/Assembly-CSharp/GameState.cs
+Assets/Scripts/Assembly-CSharp/LandscapeManagerScript.cs
+Assets/Scripts/Assembly-CSharp/LandscapePreviewScript.cs
+Assets/Scripts/Assembly-CSharp/LandscapeType.cs
+Assets/Scripts/Assembly-CSharp/ManualLandscapeScript.cs
+Assets/Scripts/Assembly-CSharp/PanelManagerDeck.cs
 Assets/StreamingAssets/Blueprints/db_Faction.json
