@@ -118,12 +118,27 @@ The effects are the donor card's, so they do not yet fit the names. Real card de
 them. Quest 2 has since moved to a gentler deck (`Nations_Quest2_Deck`); `Nations_Test_Deck` is kept
 for the battle test. `NationStarterPack` gives the player one of each of the 18 cards if they own none.
 
-## Nation matchups (already in the engine)
+## Nation identities
 
-Creature combat multiplies attack by a faction-vs-faction bonus from `db_RPS.json` (attack +
-attack * bonus). The port ships a five-faction cycle with every bonus at 0, so it is switched off.
-`patches/004-new-nations-combat.patch` sizes the table from the `Faction` enum. This is where
-rock-paper-scissors between our eight nations can go, as data only.
+One always-on trait per nation, for every card of that nation, in `NationTraits.cs`:
+
+| Nation | Trait | Rule |
+|---|---|---|
+| Iron Dominion | Shield Wall | -1 damage per Iron neighbor (an attack always does at least 1) |
+| Emerald Collective | Ambush | first attack +50% |
+| Ivory Sultanate | Caravan | 2 or more in play give +1 magic each turn |
+| Pale Covenant | Undying | survives its first death on 1 health |
+| Frostfang Clans | Blood Rage | +50% damage below half health |
+| Sapphire Armada | Plunder | defeating a creature in combat draws a card |
+| Jade Dynasty | Discipline | floop costs 1 less, never below 1 |
+| Skybound Order | Bombing Run | fighting a creature also hits the enemy hero for 1 |
+
+Matchups are data (`db_RPS.json`): +25% damage, at least 1, no penalty the other way. In the ring
+Iron, Frostfang, Emerald, Skybound, Ivory, Jade, Pale, Sapphire each nation beats the next two.
+
+Known limits: the enemy AI does not plan around traits or matchups, and Undying and Caravan are the
+likeliest to need tuning. Next: new floops for the 18 new-nation cards (agreed list: Emerald tricks,
+Frostfang risk and rage, Sapphire raids and cards).
 
 ## The port talks to a live server
 

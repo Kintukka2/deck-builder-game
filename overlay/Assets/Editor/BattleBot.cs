@@ -20,6 +20,7 @@ public static class BattleBot
 
 	private static string questId, playerDeckId;
 	private static int maxTurns;
+	private static float speed;
 	private static double limit, started, stepAt;
 	private static int deckStep = -1;   // -1 not started, -2 done
 	private static readonly List<string> problems = new List<string>();
@@ -35,6 +36,7 @@ public static class BattleBot
 	private static readonly Dictionary<CreatureScript, int> damage = new Dictionary<CreatureScript, int>();
 	private static readonly SortedDictionary<string, int> combatDamage = new SortedDictionary<string, int>();
 	private static readonly SortedDictionary<string, int> played = new SortedDictionary<string, int>();
+	private static readonly SortedDictionary<string, int> traits = new SortedDictionary<string, int>();
 	private static readonly HashSet<string> phases = new HashSet<string>();
 
 	static BattleBot()
@@ -42,9 +44,11 @@ public static class BattleBot
 		if (!SessionState.GetBool(Active, false)) return;
 		questId = Env("BOT_QUEST", "2");
 		playerDeckId = Env("BOT_PLAYER_DECK", "");
+		speed = float.Parse(Env("BOT_SPEED", "1"));
 		maxTurns = int.Parse(Env("BOT_TURNS", "10"));
 		limit = double.Parse(Env("BOT_SECONDS", "240"));
 		started = EditorApplication.timeSinceStartup;
+		NationTraits.Triggered += what => Count(traits, what, 1);
 		Application.logMessageReceived += OnLog;
 		EditorApplication.update += Tick;
 	}
@@ -119,6 +123,7 @@ public static class BattleBot
 
 		BattlePhase phase = phaseMgr.Phase;
 		int turn = GameDataScript.GetInstance().Turn;
+		if (speed > 1f && Time.timeScale == 1f) Time.timeScale = speed;
 		TrackDamage(phase);
 		if (phase != lastPhase || turn != lastTurn)
 		{
@@ -166,11 +171,26 @@ public static class BattleBot
 			deck = AIDeckManager.Instance.GetDeckCopy(playerDeckId);
 			deck.Leader = leader;
 		}
+		string mine = Env("BOT_PLAYER_NATION", ""), theirs = Env("BOT_ENEMY_NATION", "");
+		if (mine.Length > 0) deck = NationDeck(mine, deck.Leader);
+		Deck enemy = theirs.Length > 0 ? NationDeck(theirs, LeaderManager.Instance.CreateLeader(quest.LeaderID, 1)) : null;
 		var go = new GameObject("BattleBot", typeof(AudioSource), typeof(NisLaunchHelper), typeof(QuestLaunchHelper));
 		UnityEngine.Object.DontDestroyOnLoad(go);
-		go.GetComponent<QuestLaunchHelper>().LaunchQuest(questId, deck);
+		go.GetComponent<QuestLaunchHelper>().LaunchQuest(questId, deck, enemy);
 		launched = true;
 		Note("launched quest " + questId + ", enemy deck " + quest.OpponentDeckID + ", player deck " + (playerDeckId.Length > 0 ? playerDeckId : "(selected)"));
+	}
+
+	// Up to 16 of a nation's ordinary creatures, cheapest first, on four of its landscapes.
+	private static Deck NationDeck(string nation, LeaderItem leader)
+	{
+		var type = (LandscapeType)Enum.Parse(typeof(LandscapeType), nation);
+		var deck = new Deck { Name = "Bot_" + nation };
+		for (int i = 0; i < 4; i++) deck.AddLandscape(type);
+		var cards = CardDataManager.Instance.GetCards(CardType.Creature).Where(c => (int)c.Faction == (int)type && c.Quality == Quality.Standard && c.Cost > 0).OrderBy(c => c.Cost).ThenBy(c => c.ID).Take(8).ToList();
+		foreach (CardForm card in cards.Concat(cards)) deck.AddCard(new CardItem(card));
+		deck.Leader = leader;
+		return deck;
 	}
 
 	private static GameObject Find(string path)
@@ -383,7 +403,7 @@ public static class BattleBot
 	// Batch mode has no Game window, so draw every active camera into a texture in depth order.
 	private static void Shot(string name)
 	{
-		if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null || shots >= 16) return;
+		if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null || shots >= 30) return;
 		var rt = new RenderTexture(1280, 720, 24);
 		foreach (Camera cam in Camera.allCameras.Where(c => c.targetTexture == null).OrderBy(c => c.depth))
 		{
@@ -415,6 +435,8 @@ public static class BattleBot
 		sb.AppendLine("\ncreature combat damage:" + (combatDamage.Count == 0 ? " NONE" : ""));
 		foreach (var p in combatDamage) sb.AppendLine("  " + p.Key + ": " + p.Value);
 		if (!captureWorks) sb.AppendLine("\nWARNING: exceptions are not being captured, so this run proves nothing");
+		sb.AppendLine("\ntraits used:" + (traits.Count == 0 ? " none" : ""));
+		foreach (var p in traits) sb.AppendLine("  " + p.Key + ": " + p.Value);
 		sb.AppendLine("\nexceptions: " + exceptions.Values.Sum());
 		foreach (var p in exceptions) sb.AppendLine("  x" + p.Value + " " + p.Key);
 		sb.AppendLine("\nerrors logged: " + errors.Values.Sum());

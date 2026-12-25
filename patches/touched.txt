@@ -3,6 +3,9 @@ Assets/Scripts/Assembly-CSharp/CWCommandCardFill.cs
 Assets/Scripts/Assembly-CSharp/CWLandscapeFillCards.cs
 Assets/Scripts/Assembly-CSharp/CWQuestLandscapes.cs
 Assets/Scripts/Assembly-CSharp/CWTBDragToMove.cs
+Assets/Scripts/Assembly-CSharp/CardDataManager.cs
+Assets/Scripts/Assembly-CSharp/CreatureBattleScript.cs
+Assets/Scripts/Assembly-CSharp/CreatureScript.cs
 Assets/Scripts/Assembly-CSharp/DailyGiftController.cs
 Assets/Scripts/Assembly-CSharp/Faction.cs
 Assets/Scripts/Assembly-CSharp/FlippedLandscapeScript.cs

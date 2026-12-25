@@ -1,0 +1,18 @@
+[
+	{"Faction":"Plains","Strong1":"Frostfang","Bonus":"0.25"},
+	{"Faction":"Plains","Strong1":"Emerald","Bonus":"0.25"},
+	{"Faction":"Frostfang","Strong1":"Emerald","Bonus":"0.25"},
+	{"Faction":"Frostfang","Strong1":"Cotton","Bonus":"0.25"},
+	{"Faction":"Emerald","Strong1":"Cotton","Bonus":"0.25"},
+	{"Faction":"Emerald","Strong1":"Sand","Bonus":"0.25"},
+	{"Faction":"Cotton","Strong1":"Sand","Bonus":"0.25"},
+	{"Faction":"Cotton","Strong1":"Corn","Bonus":"0.25"},
+	{"Faction":"Sand","Strong1":"Corn","Bonus":"0.25"},
+	{"Faction":"Sand","Strong1":"Swamp","Bonus":"0.25"},
+	{"Faction":"Corn","Strong1":"Swamp","Bonus":"0.25"},
+	{"Faction":"Corn","Strong1":"Sapphire","Bonus":"0.25"},
+	{"Faction":"Swamp","Strong1":"Sapphire","Bonus":"0.25"},
+	{"Faction":"Swamp","Strong1":"Plains","Bonus":"0.25"},
+	{"Faction":"Sapphire","Strong1":"Plains","Bonus":"0.25"},
+	{"Faction":"Sapphire","Strong1":"Frostfang","Bonus":"0.25"}
+]
