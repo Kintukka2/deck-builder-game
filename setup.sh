@@ -87,11 +87,19 @@ for patch in "$ROOT"/patches/*.sh "$ROOT"/patches/*.patch; do
   case "$patch" in
     *.sh) bash "$patch" "$DEST" ;;
     *.patch)
+      # Remember what was applied: a later patch may change the same lines, and then the
+      # "is it already in?" check below can no longer recognise the earlier one.
+      id="$(basename "$patch") $(cksum < "$patch" | cut -d' ' -f1)"
+      applied="$DEST/.git/applied-patches"; touch "$applied"
       # --ignore-whitespace so Windows line endings don't stop a patch applying
-      if "${GIT[@]}" -C "$DEST" apply --ignore-whitespace --check --reverse "$patch" 2>/dev/null; then
+      if grep -qxF -- "$id" "$applied"; then
         echo "  already applied"
+      elif "${GIT[@]}" -C "$DEST" apply --ignore-whitespace --check --reverse "$patch" 2>/dev/null; then
+        echo "  already applied"
+        echo "$id" >> "$applied"
       else
         "${GIT[@]}" -C "$DEST" apply --ignore-whitespace "$patch"
+        echo "$id" >> "$applied"
       fi ;;
   esac
 done

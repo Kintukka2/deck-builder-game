@@ -50,6 +50,7 @@ Unity -batchmode -nographics -projectPath unity-project -executeMethod NationChe
 ```bash
 tools/battle-test.sh                                        # quest 2, default deck
 BOT_PLAYER_DECK=Nations_Test_Deck tools/battle-test.sh      # player uses the new nations
+BOT_DECK_BUILDER=1 tools/battle-test.sh                     # build a deck first, then fight
 ```
 
 The report and pictures land in `unity-project/Logs/battle/`.

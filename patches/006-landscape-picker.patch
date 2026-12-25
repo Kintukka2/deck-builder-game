@@ -1,0 +1,368 @@
+diff --git a/Assets/Scripts/Assembly-CSharp/CWLandscapeFillCards.cs b/Assets/Scripts/Assembly-CSharp/CWLandscapeFillCards.cs
+index 8d78faa..4595c35 100644
+--- a/Assets/Scripts/Assembly-CSharp/CWLandscapeFillCards.cs
++++ b/Assets/Scripts/Assembly-CSharp/CWLandscapeFillCards.cs
+@@ -65,26 +65,6 @@ public class CWLandscapeFillCards : MonoBehaviour
+ 
+ 	private string GetFactionName(LandscapeType t)
+ 	{
+-		switch (t)
+-		{
+-		case LandscapeType.Corn:
+-			return KFFLocalization.Get("!!FACTION_CORN");
+-		case LandscapeType.Cotton:
+-			return KFFLocalization.Get("!!FACTION_COTTON");
+-		case LandscapeType.Plains:
+-			return KFFLocalization.Get("!!FACTION_PLAINS");
+-		case LandscapeType.Sand:
+-			return KFFLocalization.Get("!!FACTION_SAND");
+-		case LandscapeType.Swamp:
+-			return KFFLocalization.Get("!!FACTION_SWAMP");
+-		case LandscapeType.Emerald:
+-			return KFFLocalization.Get("!!FACTION_EMERALD");
+-		case LandscapeType.Frostfang:
+-			return KFFLocalization.Get("!!FACTION_FROSTFANG");
+-		case LandscapeType.Sapphire:
+-			return KFFLocalization.Get("!!FACTION_SAPPHIRE");
+-		default:
+-			return t.ToString();
+-		}
++		return t.NationName();
+ 	}
+ }
+diff --git a/Assets/Scripts/Assembly-CSharp/LandscapePreviewScript.cs b/Assets/Scripts/Assembly-CSharp/LandscapePreviewScript.cs
+index 0b1fb3c..37e5bd7 100644
+--- a/Assets/Scripts/Assembly-CSharp/LandscapePreviewScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/LandscapePreviewScript.cs
+@@ -28,46 +28,6 @@ public class LandscapePreviewScript : MonoBehaviour
+ 
+ 	public bool IsOpponent;
+ 
+-	public static string name_Corn
+-	{
+-		get
+-		{
+-			return KFFLocalization.Get("!!LANDSCAPE_CORN");
+-		}
+-	}
+-
+-	public static string name_Cotton
+-	{
+-		get
+-		{
+-			return KFFLocalization.Get("!!LANDSCAPE_NICELANDS");
+-		}
+-	}
+-
+-	public static string name_Swamp
+-	{
+-		get
+-		{
+-			return KFFLocalization.Get("!!LANDSCAPE_SWAMP");
+-		}
+-	}
+-
+-	public static string name_Plains
+-	{
+-		get
+-		{
+-			return KFFLocalization.Get("!!LANDSCAPE_PLAINS");
+-		}
+-	}
+-
+-	public static string name_Sand
+-	{
+-		get
+-		{
+-			return KFFLocalization.Get("!!LANDSCAPE_SANDYLAND");
+-		}
+-	}
+-
+ 	private void OnEnable()
+ 	{
+ 		pInfo = PlayerInfoScript.GetInstance();
+@@ -162,26 +122,6 @@ public class LandscapePreviewScript : MonoBehaviour
+ 
+ 	private string GetName()
+ 	{
+-		switch (type)
+-		{
+-		case LandscapeType.Corn:
+-			return name_Corn;
+-		case LandscapeType.Cotton:
+-			return name_Cotton;
+-		case LandscapeType.Swamp:
+-			return name_Swamp;
+-		case LandscapeType.Plains:
+-			return name_Plains;
+-		case LandscapeType.Sand:
+-			return name_Sand;
+-		case LandscapeType.Emerald:
+-			return KFFLocalization.Get("!!FACTION_EMERALD");
+-		case LandscapeType.Frostfang:
+-			return KFFLocalization.Get("!!FACTION_FROSTFANG");
+-		case LandscapeType.Sapphire:
+-			return KFFLocalization.Get("!!FACTION_SAPPHIRE");
+-		default:
+-			return string.Empty;
+-		}
++		return (type == LandscapeType.None) ? string.Empty : type.NationName();
+ 	}
+ }
+diff --git a/Assets/Scripts/Assembly-CSharp/ManualLandscapeScript.cs b/Assets/Scripts/Assembly-CSharp/ManualLandscapeScript.cs
+index 104fd62..55faf28 100644
+--- a/Assets/Scripts/Assembly-CSharp/ManualLandscapeScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/ManualLandscapeScript.cs
+@@ -2,53 +2,28 @@ using System;
+ using System.Collections.Generic;
+ using UnityEngine;
+ 
++// The landscape picker in the deck builder: one card per lane, tap to change its nation.
++// Left click goes to the next nation, right click goes back.
+ public class ManualLandscapeScript : MonoBehaviour
+ {
++	private const int RIGHT_CLICK = -2;
++
+ 	public List<ManualLandscapeToggle> LandscapeCard;
+ 
+ 	private static ManualLandscapeScript ml_instance;
+ 
+-	private string sprite_Corn = "Landscape_Corn1";
+-
+-	private string sprite_Cotton = "Landscape_Cotton1";
+-
+-	private string sprite_Plains = "Landscape_Plains1";
+-
+-	private string sprite_Swamp = "Landscape_Swamp1";
+-
+-	private string sprite_Sand = "Landscape_Sand1";
+-
+-	private LandscapeType lane1;
+-
+-	private LandscapeType lane2;
+-
+-	private LandscapeType lane3;
+-
+-	private LandscapeType lane4;
+-
+ 	private void Awake()
+ 	{
+ 		ml_instance = this;
+ 	}
+ 
++	public static ManualLandscapeScript GetInstance()
++	{
++		return ml_instance;
++	}
++
+ 	private void OnEnable()
+ 	{
+-		PlayerInfoScript instance = PlayerInfoScript.GetInstance();
+-		Deck selectedDeck = instance.GetSelectedDeck();
+-		try
+-		{
+-			lane1 = selectedDeck.GetLandscape(0);
+-			lane2 = selectedDeck.GetLandscape(1);
+-			lane3 = selectedDeck.GetLandscape(2);
+-			lane4 = selectedDeck.GetLandscape(3);
+-		}
+-		catch (NullReferenceException)
+-		{
+-			lane1 = LandscapeType.Corn;
+-			lane2 = LandscapeType.Corn;
+-			lane3 = LandscapeType.Corn;
+-			lane4 = LandscapeType.Corn;
+-		}
+ 		foreach (ManualLandscapeToggle item in LandscapeCard)
+ 		{
+ 			Init(item);
+@@ -57,162 +32,49 @@ public class ManualLandscapeScript : MonoBehaviour
+ 
+ 	public void Init(ManualLandscapeToggle toggle)
+ 	{
+-		LandscapeType landscapeType = ((toggle.LaneID == 1) ? lane1 : ((toggle.LaneID == 2) ? lane2 : ((toggle.LaneID == 3) ? lane3 : ((toggle.LaneID != 4) ? LandscapeType.None : lane4))));
+-		switch (landscapeType.VisualBase())
+-		{
+-		case LandscapeType.Corn:
+-			if (toggle.LandscapeArt != null)
+-			{
+-				toggle.LandscapeArt.spriteName = sprite_Corn;
+-			}
+-			if (toggle.LandscapeName != null)
+-			{
+-				toggle.LandscapeName.text = LandscapePreviewScript.name_Corn;
+-			}
+-			break;
+-		case LandscapeType.Cotton:
+-			if (toggle.LandscapeArt != null)
+-			{
+-				toggle.LandscapeArt.spriteName = sprite_Cotton;
+-			}
+-			if (toggle.LandscapeName != null)
+-			{
+-				toggle.LandscapeName.text = LandscapePreviewScript.name_Cotton;
+-			}
+-			break;
+-		case LandscapeType.Swamp:
+-			if (toggle.LandscapeArt != null)
+-			{
+-				toggle.LandscapeArt.spriteName = sprite_Swamp;
+-			}
+-			if (toggle.LandscapeName != null)
+-			{
+-				toggle.LandscapeName.text = LandscapePreviewScript.name_Swamp;
+-			}
+-			break;
+-		case LandscapeType.Plains:
+-			if (toggle.LandscapeArt != null)
+-			{
+-				toggle.LandscapeArt.spriteName = sprite_Plains;
+-			}
+-			if (toggle.LandscapeName != null)
+-			{
+-				toggle.LandscapeName.text = LandscapePreviewScript.name_Plains;
+-			}
+-			break;
+-		case LandscapeType.Sand:
+-			if (toggle.LandscapeArt != null)
+-			{
+-				toggle.LandscapeArt.spriteName = sprite_Sand;
+-			}
+-			if (toggle.LandscapeName != null)
+-			{
+-				toggle.LandscapeName.text = LandscapePreviewScript.name_Sand;
+-			}
+-			break;
+-		}
+-		if (toggle.LandscapeFrame != null)
+-		{
+-			toggle.LandscapeFrame.color = GetFactionColor(landscapeType);
+-		}
+-	}
+-
+-	public static ManualLandscapeScript GetInstance()
+-	{
+-		return ml_instance;
++		Deck deck = PlayerInfoScript.GetInstance().GetSelectedDeck();
++		Show(toggle, (deck == null) ? LandscapeType.None : deck.GetLandscape(toggle.LaneID - 1));
+ 	}
+ 
+ 	public void ToggleLandscape(ManualLandscapeToggle toggle)
+ 	{
+-		LandscapeType landscapeType = ((toggle.LaneID == 1) ? lane1 : ((toggle.LaneID == 2) ? lane2 : ((toggle.LaneID == 3) ? lane3 : ((toggle.LaneID != 4) ? LandscapeType.None : lane4))));
+-		switch (landscapeType.VisualBase())
++		Deck deck = PlayerInfoScript.GetInstance().GetSelectedDeck();
++		if (deck == null)
+ 		{
+-		case LandscapeType.Corn:
+-			landscapeType = LandscapeType.Cotton;
+-			if (toggle.LandscapeArt != null)
+-			{
+-				toggle.LandscapeArt.spriteName = sprite_Cotton;
+-			}
+-			if (toggle.LandscapeName != null)
+-			{
+-				toggle.LandscapeName.text = LandscapePreviewScript.name_Cotton;
+-			}
+-			break;
+-		case LandscapeType.Cotton:
+-			landscapeType = LandscapeType.Swamp;
+-			if (toggle.LandscapeArt != null)
+-			{
+-				toggle.LandscapeArt.spriteName = sprite_Swamp;
+-			}
+-			if (toggle.LandscapeName != null)
+-			{
+-				toggle.LandscapeName.text = LandscapePreviewScript.name_Swamp;
+-			}
+-			break;
+-		case LandscapeType.Swamp:
+-			landscapeType = LandscapeType.Plains;
+-			if (toggle.LandscapeArt != null)
+-			{
+-				toggle.LandscapeArt.spriteName = sprite_Plains;
+-			}
+-			if (toggle.LandscapeName != null)
+-			{
+-				toggle.LandscapeName.text = LandscapePreviewScript.name_Plains;
+-			}
+-			break;
+-		case LandscapeType.Plains:
+-			landscapeType = LandscapeType.Sand;
+-			if (toggle.LandscapeArt != null)
+-			{
+-				toggle.LandscapeArt.spriteName = sprite_Sand;
+-			}
+-			if (toggle.LandscapeName != null)
+-			{
+-				toggle.LandscapeName.text = LandscapePreviewScript.name_Sand;
+-			}
+-			break;
+-		case LandscapeType.Sand:
+-			landscapeType = LandscapeType.Corn;
+-			if (toggle.LandscapeArt != null)
+-			{
+-				toggle.LandscapeArt.spriteName = sprite_Corn;
+-			}
+-			if (toggle.LandscapeName != null)
+-			{
+-				toggle.LandscapeName.text = LandscapePreviewScript.name_Corn;
+-			}
+-			break;
++			return;
+ 		}
+-		PlayerInfoScript instance = PlayerInfoScript.GetInstance();
+-		Deck selectedDeck = instance.GetSelectedDeck();
+-		if (toggle.LaneID == 1)
++		LandscapeType[] nations = NationExtensions.Nations;
++		int index = Array.IndexOf(nations, deck.GetLandscape(toggle.LaneID - 1));
++		if (UICamera.currentTouchID == RIGHT_CLICK)
+ 		{
+-			lane1 = landscapeType;
+-			selectedDeck.SetLandscape(0, lane1);
++			index = (index <= 0) ? nations.Length - 1 : index - 1;
+ 		}
+-		else if (toggle.LaneID == 2)
++		else
+ 		{
+-			lane2 = landscapeType;
+-			selectedDeck.SetLandscape(1, lane2);
++			// An unset lane has index -1, so it starts at the first nation.
++			index = (index + 1) % nations.Length;
+ 		}
+-		else if (toggle.LaneID == 3)
++		deck.SetLandscape(toggle.LaneID - 1, nations[index]);
++		Show(toggle, nations[index]);
++	}
++
++	private void Show(ManualLandscapeToggle toggle, LandscapeType type)
++	{
++		if (type == LandscapeType.None)
+ 		{
+-			lane3 = landscapeType;
+-			selectedDeck.SetLandscape(2, lane3);
++			return;
+ 		}
+-		else if (toggle.LaneID == 4)
++		if (toggle.LandscapeArt != null)
+ 		{
+-			lane4 = landscapeType;
+-			selectedDeck.SetLandscape(3, lane4);
++			toggle.LandscapeArt.spriteName = "Landscape_" + type.VisualBase() + "1";
++		}
++		if (toggle.LandscapeName != null)
++		{
++			toggle.LandscapeName.text = type.NationName();
+ 		}
+ 		if (toggle.LandscapeFrame != null)
+ 		{
+-			toggle.LandscapeFrame.color = GetFactionColor(landscapeType);
++			toggle.LandscapeFrame.color = FactionManager.Instance.GetFactionData(type).FactionColor;
+ 		}
+ 	}
+-
+-	private Color GetFactionColor(LandscapeType t)
+-	{
+-		return FactionManager.Instance.GetFactionData(t).FactionColor;
+-	}
+ }
