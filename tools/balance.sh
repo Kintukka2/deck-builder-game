@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Plays hundreds of quick battles without animation and prints win rates. Same needs as battle-test.sh.
+#
+#   tools/balance.sh                     every nation against every other
+#   SIM_MODE=ai SIM_AI=traits SIM_AI_BASE=port tools/balance.sh    one enemy AI against another
+#   SIM_GAMES=60                         games per pairing
+#   SIM_HP=25                            hero health
+#   SIM_OFF=Swamp,Sand                   play without these nations' traits (internal names)
+#   SIM_MATCHUPS=0                       play without strong-against bonuses
+#   SIM_SEED=1                           another number plays other games
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"
+BOT_SIM=1 BOT_SECONDS="${BOT_SECONDS:-600}" exec ./battle-test.sh

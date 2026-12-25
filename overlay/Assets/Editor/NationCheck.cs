@@ -89,6 +89,7 @@ public static class NationCheck
 		}
 		bad += CheckTraits(report);
 		bad += CheckFloops(report);
+		bad += CheckForecast(report);
 		if ((int)Faction.Universal != (int)LandscapeType.None)
 		{
 			report.AppendLine("Universal and None no longer line up");
@@ -119,6 +120,57 @@ public static class NationCheck
 		string visuals = File.ReadAllText(Path.Combine(Application.streamingAssetsPath, "Blueprints/db_FloopActions.json"));
 		return script != null && typeof(CreatureScript).IsAssignableFrom(script) && form.FloopCost > 0
 			&& visuals.Contains("\"" + viz + "\"") && !string.IsNullOrEmpty(form.RawDescription) && !form.RawDescription.StartsWith("!!");
+	}
+
+	// What the enemy AI expects must match what the rules then do, and blockers must not ask each other forever.
+	private static int CheckForecast(StringBuilder report)
+	{
+		int bad = 0;
+		Action<string, bool> check = (what, ok) => { report.AppendLine((ok ? "OK " : "WRONG ") + what); if (!ok) bad++; };
+		GameState game = GameState.Instance;
+		PlayerType ai = PlayerType.Opponent, me = PlayerType.User;
+		typeof(GameDataScript).GetField("g_gamedata", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+			.SetValue(null, new GameObject("data").AddComponent<GameDataScript>());
+		GameDataScript.GetInstance().Turn = 5;
+		int wrong = 0;
+		foreach (LandscapeType a in NationExtensions.Nations)
+			foreach (LandscapeType b in NationExtensions.Nations)
+			{
+				for (int i = 0; i < 4; i++) { game.GetLane(ai, i).Scripts[0] = null; game.GetLane(me, i).Scripts[0] = null; }
+				CreatureScript attacker = Put(ai, 1, (Faction)a, 10, 40), target = Put(me, 2, (Faction)b, 5, 60);
+				Put(ai, 0, (Faction)a, 1, 40);
+				Put(me, 1, (Faction)b, 1, 60);
+				attacker.Damage = 3;
+				int expected = BoardForecast.Hit(attacker, target);
+				target.TakeDamage(attacker, NationTraits.AttackDamage(attacker, target));
+				if (target.DamageLastTurn != expected) { wrong++; report.AppendLine(a + " hits " + b + ": forecast " + expected + ", real " + target.DamageLastTurn); }
+			}
+		check("forecast equals the real damage for all 64 matchups", wrong == 0);
+
+		for (int i = 0; i < 4; i++) { game.GetLane(ai, i).Scripts[0] = null; game.GetLane(me, i).Scripts[0] = null; }
+		game.SetHealth(20, 20);
+		var card = new CardItem(new CreatureCard { ID = "check", Name = "check", ScriptName = "CreatureScript", Faction = Faction.Sand, BaseATK = 8, BaseDEF = 8, Type = CardType.Creature });
+		Put(me, 1, Faction.Swamp, 8, 8);
+		game.UndyingUsed[(int)me] = false;
+		int withUndying = BoardForecast.Score(game, ai, card, game.GetLane(ai, 2));
+		game.UndyingUsed[(int)me] = true;
+		check("AI likes a killing blow better once Undying is spent", BoardForecast.Score(game, ai, card, game.GetLane(ai, 2)) > withUndying);
+
+		// In the port this exact board crashed the game.
+		var blocker = new BlockFloop(); var adjacent = new FloopAdjacent(); var target2 = new BlockFloopTarget();
+		int[] lanes = { 1, 2, 1 };
+		CreatureScript[] scripts = { blocker, adjacent, target2 };
+		PlayerType[] owners = { ai, me, me };
+		for (int i = 0; i < 4; i++) { game.GetLane(ai, i).Scripts[0] = null; game.GetLane(me, i).Scripts[0] = null; }
+		for (int i = 0; i < 3; i++)
+		{
+			scripts[i].Data = card; scripts[i].Owner = owners[i]; scripts[i].GameInstance = game;
+			scripts[i].CurrentLane = game.GetLane(owners[i], lanes[i]);
+			scripts[i].CurrentLane.Scripts[0] = scripts[i];
+		}
+		blocker.EvaluateAbility();
+		check("floop blockers on both sides don't loop", true);
+		return bad;
 	}
 
 	private static int CheckFloops(StringBuilder report)
@@ -164,31 +216,34 @@ public static class NationCheck
 		Func<Faction, int, CreatureScript> dummy = (n, def) => Put(foe, 3, n, 0, def);
 
 		var c = Put(me, 0, Faction.Emerald, 10, 10);
-		same("Ambush first attack", NationTraits.AttackDamage(c, dummy(Faction.Universal, 99)), 15);
+		same("Ambush first attack", NationTraits.AttackDamage(c, dummy(Faction.Universal, 99)), 13);
 		same("Ambush second attack", NationTraits.AttackDamage(c, dummy(Faction.Universal, 99)), 10);
 		c = Put(me, 0, Faction.Frostfang, 10, 10);
 		same("Blood Rage at full health", NationTraits.AttackDamage(c, null), 10);
 		c.Damage = 5;
-		same("Blood Rage at half health", NationTraits.AttackDamage(c, null), 10);
-		c.Damage = 6;
-		same("Blood Rage below half", NationTraits.AttackDamage(c, null), 15);
+		same("Blood Rage when hurt", NationTraits.AttackDamage(c, null), 15);
 
 		var mid = Put(me, 1, Faction.Plains, 1, 50);
 		Put(me, 0, Faction.Plains, 1, 50);
 		Put(me, 2, Faction.Plains, 1, 50);
 		mid.TakeDamage(null, 5);
 		same("Shield Wall with two allies takes", mid.DamageLastTurn, 3);
+		same("Shield Wall with two allies attacks for", NationTraits.AttackDamage(mid, null), 5);
 		mid.TakeDamage(null, 2);
 		same("Shield Wall never below", mid.DamageLastTurn, 1);
 		Put(me, 0, Faction.Corn, 1, 50);
 		mid.TakeDamage(null, 5);
 		same("Shield Wall with one ally takes", mid.DamageLastTurn, 4);
 
+		game.UndyingUsed[(int)me] = false;
 		c = Put(me, 0, Faction.Swamp, 1, 8);
 		c.TakeDamage(null, 100);
 		same("Undying first death leaves", c.Health, 1);
 		c.TakeDamage(null, 100);
 		same("Undying second death leaves", c.Health, 0);
+		c = Put(me, 1, Faction.Swamp, 1, 8);
+		c.TakeDamage(null, 100);
+		same("Undying for the next creature leaves", c.Health, 0);
 
 		for (int i = 0; i < 4; i++) game.GetLane(me, i).Scripts[0] = null;
 		typeof(DebugFlagsScript).GetField("g_debugFlagsScript", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)

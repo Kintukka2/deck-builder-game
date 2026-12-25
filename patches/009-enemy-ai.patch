@@ -1,0 +1,228 @@
+diff --git a/Assets/Scripts/Assembly-CSharp/BlockFloop.cs b/Assets/Scripts/Assembly-CSharp/BlockFloop.cs
+index 78f96c8..f215df9 100644
+--- a/Assets/Scripts/Assembly-CSharp/BlockFloop.cs
++++ b/Assets/Scripts/Assembly-CSharp/BlockFloop.cs
+@@ -19,14 +19,7 @@ public class BlockFloop : CreatureScript
+ 		{
+ 			return int.MinValue;
+ 		}
+-		int num = base.GameInstance.ScoreBoard();
+-		int num2 = 0;
+-		if (base.Enemy.CanFloop())
+-		{
+-			int num3 = base.Enemy.EvaluateAbility();
+-			num2 = num3 - num;
+-		}
+-		return num + num2;
++		return base.GameInstance.ScoreBoard() - DetermineFloopCost() + BoardForecast.BlockingValue(base.Enemy);
+ 	}
+ 
+ 	public override void Floop()
+diff --git a/Assets/Scripts/Assembly-CSharp/BlockFloopTarget.cs b/Assets/Scripts/Assembly-CSharp/BlockFloopTarget.cs
+index f7be906..3d20123 100644
+--- a/Assets/Scripts/Assembly-CSharp/BlockFloopTarget.cs
++++ b/Assets/Scripts/Assembly-CSharp/BlockFloopTarget.cs
+@@ -33,26 +33,7 @@ public class BlockFloopTarget : CreatureScript
+ 			{
+ 				continue;
+ 			}
+-			if (item is BlockFloopTarget || (item is BlockFloop && item.Enemy is BlockFloopTarget))
+-			{
+-				int num2 = base.GameInstance.ScoreBoard();
+-				if (creatureScript == null)
+-				{
+-					creatureScript = item;
+-					num = num2;
+-				}
+-				else if (num2 > num)
+-				{
+-					creatureScript = item;
+-					num = num2;
+-				}
+-				continue;
+-			}
+-			int num3 = base.GameInstance.ScoreBoard();
+-			if (item.CanFloop())
+-			{
+-				num3 = item.EvaluateAbility();
+-			}
++			int num3 = BoardForecast.BlockingValue(item);
+ 			if (creatureScript == null)
+ 			{
+ 				creatureScript = item;
+@@ -71,9 +52,7 @@ public class BlockFloopTarget : CreatureScript
+ 	public override int EvaluateAbility()
+ 	{
+ 		SelectTarget();
+-		int num = base.GameInstance.ScoreBoard();
+-		int num2 = StoredScore - num;
+-		return num + num2;
++		return base.GameInstance.ScoreBoard() - DetermineFloopCost() + StoredScore;
+ 	}
+ 
+ 	public override bool SelectionFilter(Lane candidate)
+diff --git a/Assets/Scripts/Assembly-CSharp/CWFloopActionManager.cs b/Assets/Scripts/Assembly-CSharp/CWFloopActionManager.cs
+index c748428..f629f5f 100644
+--- a/Assets/Scripts/Assembly-CSharp/CWFloopActionManager.cs
++++ b/Assets/Scripts/Assembly-CSharp/CWFloopActionManager.cs
+@@ -95,6 +95,9 @@ public class CWFloopActionManager : MonoBehaviour
+ 
+ 	public Transform BannerEffect;
+ 
++	// Effects take hold at once, without animation. Only the balance simulator turns this on.
++	public static bool Instant;
++
+ 	private void Awake()
+ 	{
+ 		g_floopManager = this;
+@@ -180,8 +183,25 @@ public class CWFloopActionManager : MonoBehaviour
+ 		return empty;
+ 	}
+ 
++	private static bool DoInstantly(CardScript source, CardScript[] targets)
++	{
++		if (Instant)
++		{
++			foreach (CardScript target in targets)
++			{
++				source.TargetScript = target;
++				source.DoResult(target);
++			}
++		}
++		return Instant;
++	}
++
+ 	public void DoEffect(CardScript source, CardScript[] targets)
+ 	{
++		if (DoInstantly(source, targets))
++		{
++			return;
++		}
+ 		UICamera.useInputEnabler = true;
+ 		if (source is LeaderScript)
+ 		{
+@@ -202,6 +222,10 @@ public class CWFloopActionManager : MonoBehaviour
+ 
+ 	public void DoEffect(CardScript source, PlayerType player)
+ 	{
++		if (DoInstantly(source, new CardScript[1]))
++		{
++			return;
++		}
+ 		if (source is LeaderScript)
+ 		{
+ 			phaseMgr.Phase = ((source.Owner != PlayerType.User) ? BattlePhase.P2LeaderAbilityActionHero : BattlePhase.P1LeaderAbilityActionHero);
+@@ -219,6 +243,10 @@ public class CWFloopActionManager : MonoBehaviour
+ 
+ 	public void DoEffectNeutral(CardScript source, CardScript[] targets)
+ 	{
++		if (DoInstantly(source, targets))
++		{
++			return;
++		}
+ 		BattlePhaseManager.GetInstance().Phase = ((player != (int)PlayerType.User) ? BattlePhase.P2FloopAction : BattlePhase.P1FloopAction);
+ 		string stringFromJson = GetStringFromJson(source.Data.Form.ScriptVizName, "TargetCreatureAnimDelay");
+ 		float waitTime = ((!(stringFromJson != string.Empty)) ? 0f : float.Parse(stringFromJson));
+@@ -227,6 +255,10 @@ public class CWFloopActionManager : MonoBehaviour
+ 
+ 	public void DoEffect(CardScript source, int lane)
+ 	{
++		if (Instant)
++		{
++			return;
++		}
+ 		BattlePhaseManager.GetInstance().Phase = ((source.Owner != PlayerType.User) ? BattlePhase.P2FloopAction : BattlePhase.P1FloopAction);
+ 		StartCoroutine(DoSequenceSpawnPersistent(source, lane));
+ 	}
+diff --git a/Assets/Scripts/Assembly-CSharp/CreatureScript.cs b/Assets/Scripts/Assembly-CSharp/CreatureScript.cs
+index bbfa8ee..607fd57 100644
+--- a/Assets/Scripts/Assembly-CSharp/CreatureScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/CreatureScript.cs
+@@ -14,8 +14,6 @@ public class CreatureScript : CardScript
+ 
+ 	public bool HasAttacked { get; set; }
+ 
+-	public bool UndyingUsed { get; set; }
+-
+ 	public int DamageReduction { get; set; }
+ 
+ 	public float DamageFactor { get; set; }
+@@ -65,6 +63,10 @@ public class CreatureScript : CardScript
+ 	{
+ 		get
+ 		{
++			if (BoardForecast.Enabled && Enemy != null)
++			{
++				return !NationTraits.UndyingReady(this) && BoardForecast.Hit(Enemy, this) > Health && BoardForecast.Hit(this, Enemy) < Enemy.Health;
++			}
+ 			if (Enemy != null && Enemy.ATK > Health && ATK < Enemy.Health)
+ 			{
+ 				return true;
+diff --git a/Assets/Scripts/Assembly-CSharp/FloopAdjacent.cs b/Assets/Scripts/Assembly-CSharp/FloopAdjacent.cs
+index 1840465..142665b 100644
+--- a/Assets/Scripts/Assembly-CSharp/FloopAdjacent.cs
++++ b/Assets/Scripts/Assembly-CSharp/FloopAdjacent.cs
+@@ -19,7 +19,7 @@ public class FloopAdjacent : CreatureScript
+ 
+ 	public override int EvaluateAbility()
+ 	{
+-		int num = 0;
++		int num = int.MinValue;
+ 		Lane[] adjacentLanes = base.CurrentLane.AdjacentLanes;
+ 		foreach (Lane lane in adjacentLanes)
+ 		{
+diff --git a/Assets/Scripts/Assembly-CSharp/GameState.cs b/Assets/Scripts/Assembly-CSharp/GameState.cs
+index 6f14d1d..3fbbf78 100644
+--- a/Assets/Scripts/Assembly-CSharp/GameState.cs
++++ b/Assets/Scripts/Assembly-CSharp/GameState.cs
+@@ -90,6 +90,9 @@ public class GameState
+ 
+ 	private bool[] Attacked = new bool[2];
+ 
++	// Undying has saved a creature of this side in this battle.
++	public bool[] UndyingUsed = new bool[2];
++
+ 	private LandscapeType[] OverrideLandscapes = new LandscapeType[2]
+ 	{
+ 		LandscapeType.None,
+@@ -450,6 +453,7 @@ public class GameState
+ 			CanPlay[i] = true;
+ 			CanFloop[i] = true;
+ 			Attacked[i] = false;
++			UndyingUsed[i] = false;
+ 			DiscardPiles[i].Clear();
+ 			OverrideLandscapes[i] = LandscapeType.None;
+ 			Discounts[i].Clear();
+@@ -2272,6 +2276,10 @@ public class GameState
+ 
+ 	public int ScoreBoard()
+ 	{
++		if (BoardForecast.Enabled)
++		{
++			return BoardForecast.Score(this, PlayerType.Opponent);
++		}
+ 		int num = ScoreBoard(PlayerType.User);
+ 		int num2 = ScoreBoard(PlayerType.Opponent);
+ 		return num2 - num;
+@@ -2279,6 +2287,10 @@ public class GameState
+ 
+ 	public int ScoreBoard(PlayerType player, CardItem Item, Lane CurrentLane)
+ 	{
++		if (BoardForecast.Enabled)
++		{
++			return BoardForecast.Score(this, player, Item, CurrentLane);
++		}
+ 		int num = ScoreBoard(player);
+ 		int num2 = ScoreBoard(!player);
+ 		int num3 = ScoreHealth(player);
+@@ -2298,6 +2310,10 @@ public class GameState
+ 
+ 	public int ScoreBoard(PlayerType player, StatMod[,] LaneMods, int[] HealthMod, int[] APMod)
+ 	{
++		if (BoardForecast.Enabled)
++		{
++			return BoardForecast.Score(this, player, LaneMods, HealthMod, APMod);
++		}
+ 		int num = ScoreBoard(player);
+ 		int num2 = ScoreBoard(!player);
+ 		int num3 = ScoreHealth(player);

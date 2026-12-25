@@ -124,20 +124,21 @@ One always-on trait per nation, for every card of that nation, in `NationTraits.
 
 | Nation | Trait | Rule |
 |---|---|---|
-| Iron Dominion | Shield Wall | -1 damage per Iron neighbor (an attack always does at least 1) |
-| Emerald Collective | Ambush | first attack +50% |
+| Iron Dominion | Shield Wall | +2 attack and -1 damage taken per Iron neighbor (an attack always does at least 1) |
+| Emerald Collective | Ambush | first attack +33% |
 | Ivory Sultanate | Caravan | 2 or more in play give +1 magic each turn |
-| Pale Covenant | Undying | survives its first death on 1 health |
-| Frostfang Clans | Blood Rage | +50% damage below half health |
+| Pale Covenant | Undying | once per battle, your first creature to die survives on 1 health |
+| Frostfang Clans | Blood Rage | +50% attack while hurt |
 | Sapphire Armada | Plunder | defeating a creature in combat draws a card |
 | Jade Dynasty | Discipline | floop costs 1 less, never below 1 |
-| Skybound Order | Bombing Run | fighting a creature also hits the enemy hero for 1 |
+| Skybound Order | Bombing Run | fighting a creature also hits the enemy hero for 2 |
 
 Matchups are data (`db_RPS.json`): +25% damage, at least 1, no penalty the other way. In the ring
 Iron, Frostfang, Emerald, Skybound, Ivory, Jade, Pale, Sapphire each nation beats the next two.
 
-Known limits: the enemy AI does not plan around traits or matchups, and Undying and Caravan are the
-likeliest to need tuning.
+The enemy AI plans around all of this: for each card it could play, `BoardForecast` plays out the next
+round with the real trait and matchup rules (its attacks, then the survivors' attacks back) and picks
+the best result. It wins about 60% against the port's own AI with equal decks.
 
 When a trait or matchup fires, `NationTraitEffect` floats its name over the creature in the nation's
 colour, with one of the port's own particles. Discipline has no effect: it is already in the floop cost.
@@ -155,18 +156,42 @@ our own effects; the rest reuse the port's. Animations are the port's in every c
 | Raptor Flanker | 10/13 | 2 | 4 damage to the enemy across and its neighbors |
 | Shade Agent | 15/16 | 3 | next battle, attacks on the enemy across hit its hero instead |
 | Warden of the Grove | 14/28 | 3 | +3 attack for your Emerald creatures |
-| Frostfang Raider | 3/7 | 1 | 3 damage to the enemy across, 2 to itself |
-| Rimefeather Charger | 6/13 | 1 | +3 attack, 3 damage to itself |
-| Skald of the North | 5/11 | 2 | +2 attack for its neighbors |
-| Longhouse Berserker | 8/20 | 2 | +1 attack per 2 damage taken, each damage counted once |
-| Woolly Rhino Guard | 10/26 | 3 | +5 defense for itself and its neighbors |
-| Glacier Warchief | 18/30 | 4 | nothing can be played in the lane across next turn |
-| Sapphire Marine | 2/6 | 2 | +1 attack |
-| Marsh Ranger | 8/8 | 1 | returns another of your creatures to your hand |
-| Spinosaur Reaver | 6/12 | 2 | 3 damage to the enemy across, heals itself 3 |
-| Tide Captain | 9/16 | 3 | returns the enemy across to its owner's hand |
-| Armada Gunner | 12/20 | 3 | 3 damage to the enemy across and the enemy hero |
-| Admiral of the Deep | 14/28 | 3 | draws 2 cards |
+| Frostfang Raider | 4/7 | 1 | 3 damage to the enemy across, 2 to itself |
+| Rimefeather Charger | 8/12 | 1 | +3 attack, 3 damage to itself |
+| Skald of the North | 7/11 | 2 | +2 attack for its neighbors |
+| Longhouse Berserker | 10/16 | 2 | +1 attack per 2 damage taken, each damage counted once |
+| Woolly Rhino Guard | 12/20 | 3 | +5 defense for itself and its neighbors |
+| Glacier Warchief | 16/24 | 4 | nothing can be played in the lane across next turn |
+| Sapphire Marine | 2/7 | 2 | +1 attack |
+| Marsh Ranger | 9/9 | 1 | returns another of your creatures to your hand |
+| Spinosaur Reaver | 7/14 | 2 | 3 damage to the enemy across, heals itself 3 |
+| Tide Captain | 10/18 | 3 | returns the enemy across to its owner's hand |
+| Armada Gunner | 14/23 | 3 | 3 damage to the enemy across and the enemy hero |
+| Admiral of the Deep | 16/32 | 3 | draws 2 cards |
+
+## Balance
+
+`tools/balance.sh` plays thousands of quick battles without animation, every nation against every
+other, using the real rules, cards and enemy AI on both sides. Win rates, before and after tuning:
+
+| Nation | Before (40 HP) | After, 20 HP | After, 40 HP | After, 70 HP |
+|---|---|---|---|---|
+| Iron Dominion | 33% | 53% | 47% | 49% |
+| Emerald Collective | 60% | 53% | 45% | 46% |
+| Ivory Sultanate | 52% | 49% | 50% | 43% |
+| Pale Covenant | 80% | 55% | 54% | 47% |
+| Frostfang Clans | 41% | 40% | 48% | 54% |
+| Sapphire Armada | 35% | 38% | 50% | 64% |
+| Jade Dynasty | 51% | 61% | 51% | 41% |
+| Skybound Order | 47% | 50% | 54% | 56% |
+
+Tuning was the trait numbers above, new Frostfang and Sapphire stats (`008-new-floops.sh`), and about
+12% less attack for Pale creatures (`009-balance.sh`). Tuned at 40 HP: in short battles Jade is ahead,
+in long ones Sapphire.
+
+- The side going first wins 72-78% of these battles, whatever the nations. Not fixed yet.
+- Decks are creatures only, with commander abilities off. Spells, buildings, commanders and human
+  play are not measured.
 
 ## The port talks to a live server
 
@@ -179,7 +204,7 @@ offline with a local save. The battle bot always runs with the address pointed a
 `tools/battle-test.sh` plays a real battle from boot to combat with a fresh save and reports
 creature damage, exceptions and pictures. It fails if creatures never damage each other or
 anything throws. With `BOT_DECK_BUILDER=1` it first builds a deck
-and picks landscapes in the deck builder. It plays the player's floops too. Not covered yet: the
+and picks landscapes in the deck builder. It plays the player's floops too. `NationCheck.Run` checks the trait rules, and that the AI's forecast equals the real damage. Not covered yet: the
 player's spells and commander ability, and the shop. Note that the port replaces Unity's `Debug` class with one that
 prints nothing, so use `UnityEngine.Debug` when a message has to appear.
 
@@ -195,6 +220,7 @@ prints nothing, so use `UnityEngine.Debug` when a message has to appear.
 ## Open questions
 
 - Revisit: switch the game to offline only (kept online for now, see "The port talks to a live server").
+- Going first is a big advantage: give the second player extra magic?
 - Names for the third chest tier and the fourth quality tier.
 - Timing ring: keep, or auto-resolve only?
 - Run length target: 45 or 90 minutes.
