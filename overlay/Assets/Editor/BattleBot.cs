@@ -20,7 +20,10 @@ public static class BattleBot
 
 	private static string questId, playerDeckId;
 	private static int maxTurns;
-	private static float speed;
+	private static float speed = 1f;
+	private static string shotName;
+	private static double shotAt, floopStarted;
+	private static bool flooping;
 	private static double limit, started, stepAt;
 	private static int deckStep = -1;   // -1 not started, -2 done
 	private static readonly List<string> problems = new List<string>();
@@ -37,6 +40,8 @@ public static class BattleBot
 	private static readonly SortedDictionary<string, int> combatDamage = new SortedDictionary<string, int>();
 	private static readonly SortedDictionary<string, int> played = new SortedDictionary<string, int>();
 	private static readonly SortedDictionary<string, int> traits = new SortedDictionary<string, int>();
+	private static readonly SortedDictionary<string, int> floops = new SortedDictionary<string, int>();
+	private static readonly HashSet<CreatureScript> flooped = new HashSet<CreatureScript>();
 	private static readonly HashSet<string> phases = new HashSet<string>();
 
 	static BattleBot()
@@ -48,7 +53,11 @@ public static class BattleBot
 		maxTurns = int.Parse(Env("BOT_TURNS", "10"));
 		limit = double.Parse(Env("BOT_SECONDS", "240"));
 		started = EditorApplication.timeSinceStartup;
-		NationTraits.Triggered += what => Count(traits, what, 1);
+		NationTraits.Triggered += what =>
+		{
+			if (!traits.ContainsKey(what)) { shotName = "trait-" + what.Replace(' ', '-'); shotAt = EditorApplication.timeSinceStartup + 0.35 / speed; }
+			Count(traits, what, 1);
+		};
 		Application.logMessageReceived += OnLog;
 		EditorApplication.update += Tick;
 	}
@@ -106,7 +115,7 @@ public static class BattleBot
 		string scenes = string.Join("+", Enumerable.Range(0, UnityEngine.SceneManagement.SceneManager.sceneCount).Select(i => UnityEngine.SceneManagement.SceneManager.GetSceneAt(i).name).ToArray());
 		if (scenes != lastScenes) { lastScenes = scenes; Note("scenes: " + scenes); }
 		if (now < stepAt) return;
-		stepAt = now + 0.1;
+		stepAt = now + 0.05;
 		try { Step(); }
 		catch (Exception e) { Finish("BOT ERROR " + e); }
 	}
@@ -124,6 +133,7 @@ public static class BattleBot
 		BattlePhase phase = phaseMgr.Phase;
 		int turn = GameDataScript.GetInstance().Turn;
 		if (speed > 1f && Time.timeScale == 1f) Time.timeScale = speed;
+		if (shotName != null && EditorApplication.timeSinceStartup >= shotAt) { Shot(shotName); shotName = null; }
 		TrackDamage(phase);
 		if (phase != lastPhase || turn != lastTurn)
 		{
@@ -139,6 +149,9 @@ public static class BattleBot
 		if (!placed) { PlaceLandscapes(lands); return; }
 		if (!spun) { Spin(); return; }
 		if (!readied) { Ready(); return; }
+		int magic = int.Parse(Env("BOT_MAGIC", "0"));
+		if (magic > 0 && GameState.Instance.CurrentMagicPoints < magic) GameState.Instance.CurrentMagicPoints = magic;
+		if (flooping) { ContinueFloop(phase); return; }
 		if (phase == BattlePhase.P1Setup) PlayerTurn(phaseMgr);
 		else if (phase == BattlePhase.LootAfterP1Battle || phase == BattlePhase.LootAfterP2Battle) OpenChest();
 		else if (phase == BattlePhase.OutOfCards) Finish("player ran out of cards");
@@ -173,12 +186,23 @@ public static class BattleBot
 		}
 		string mine = Env("BOT_PLAYER_NATION", ""), theirs = Env("BOT_ENEMY_NATION", "");
 		if (mine.Length > 0) deck = NationDeck(mine, deck.Leader);
+		if (Env("BOT_PLAYER_CARDS", "").Length > 0) deck = CardDeck(Env("BOT_PLAYER_CARDS", "").Split(','), deck.Leader);
 		Deck enemy = theirs.Length > 0 ? NationDeck(theirs, LeaderManager.Instance.CreateLeader(quest.LeaderID, 1)) : null;
 		var go = new GameObject("BattleBot", typeof(AudioSource), typeof(NisLaunchHelper), typeof(QuestLaunchHelper));
 		UnityEngine.Object.DontDestroyOnLoad(go);
 		go.GetComponent<QuestLaunchHelper>().LaunchQuest(questId, deck, enemy);
 		launched = true;
 		Note("launched quest " + questId + ", enemy deck " + quest.OpponentDeckID + ", player deck " + (playerDeckId.Length > 0 ? playerDeckId : "(selected)"));
+	}
+
+	// Exactly these cards, repeated, on landscapes that fit them.
+	private static Deck CardDeck(string[] ids, LeaderItem leader)
+	{
+		var deck = new Deck { Name = "Bot_Cards" };
+		for (int i = 0; i < 4; i++) deck.AddLandscape((LandscapeType)CardDataManager.Instance.GetCard(ids[i % ids.Length]).Faction);
+		for (int i = 0; i < 16; i++) deck.AddCard(new CardItem(CardDataManager.Instance.GetCard(ids[i % ids.Length])));
+		deck.Leader = leader;
+		return deck;
 	}
 
 	// Up to 16 of a nation's ordinary creatures, cheapest first, on four of its landscapes.
@@ -333,11 +357,50 @@ public static class BattleBot
 		Wait(1);
 	}
 
+	// Uses one ready ability the way the FLOOP button does. Returns false when none is ready.
+	private static bool Floop()
+	{
+		GameState game = GameState.Instance;
+		foreach (Lane lane in game.GetLanes(PlayerType.User))
+		{
+			if (!lane.HasCreature() || !game.CanFloopCard(PlayerType.User, lane.GetCreature())) continue;
+			CWFloopActionManager mgr = CWFloopActionManager.GetInstance();
+			mgr.anim = CreatureManagerScript.GetInstance().Instances[0, lane.Index, 0].GetComponent<Animation>();
+			mgr.lane = lane.Index;
+			mgr.card = lane.GetCreature().Data;
+			mgr.player = 0;
+			mgr.StartCoroutine(mgr.PlayFloopAction());
+			flooping = true;
+			floopStarted = EditorApplication.timeSinceStartup;
+			Note("player floops " + lane.GetCreature().Data.Form.Name);
+			Wait(1.2 / speed);
+			return true;
+		}
+		return false;
+	}
+
+	private static void ContinueFloop(BattlePhase phase)
+	{
+		GameState game = GameState.Instance;
+		if (phase == BattlePhase.P1SetupLanePlyr || phase == BattlePhase.P1SetupLaneOpp)
+		{
+			var listener = (CardScript)typeof(GameState).GetField("TargetingListener", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(game);
+			PlayerType side = phase == BattlePhase.P1SetupLanePlyr ? PlayerType.User : PlayerType.Opponent;
+			Lane target = listener == null ? null : game.GetLanes(side).FirstOrDefault(l => listener.SelectionFilter(l));
+			if (target != null && listener.Flooping) { Note("  targets lane " + target.Index); game.SelectTarget(target.Index); Wait(0.5); return; }
+		}
+		double waited = EditorApplication.timeSinceStartup - floopStarted;
+		if (phase == BattlePhase.LootAfterP1Battle || phase == BattlePhase.LootAfterP2Battle) { OpenChest(); return; }
+		if (phase == BattlePhase.P1Setup && !UICamera.useInputEnabler) flooping = false;
+		else if (waited > 15) { problems.Add("a floop never finished, phase " + phase); flooping = false; }
+	}
+
 	// Play the best creature or building that fits, one per step; end the turn when nothing does.
 	private static void PlayerTurn(BattlePhaseManager phaseMgr)
 	{
 		GameState game = GameState.Instance;
 		if (game.IsSummoning(PlayerType.User)) return;
+		if (Floop()) return;
 		foreach (CardItem card in game.GetHand(PlayerType.User).OrderByDescending(c => c.Form.Cost).ToList())
 		{
 			if (card.Form.Type != CardType.Creature && card.Form.Type != CardType.Building) continue;
@@ -382,6 +445,8 @@ public static class BattleBot
 				if (lane == null || !lane.HasCreature()) continue;
 				CreatureScript c = lane.GetCreature();
 				int before;
+				if (c.Flooped && !flooped.Contains(c)) { flooped.Add(c); Count(floops, (side == PlayerType.User ? "player " : "enemy ") + c.Data.Form.Name, 1); }
+				if (!c.Flooped) flooped.Remove(c);
 				if (!damage.TryGetValue(c, out before) && side == PlayerType.Opponent) Count(played, "enemy " + c.Data.Form.Faction, 1);
 				if (c.Damage > before && (phase == BattlePhase.P1Battle || phase == BattlePhase.P2Battle))
 				{
@@ -437,6 +502,8 @@ public static class BattleBot
 		if (!captureWorks) sb.AppendLine("\nWARNING: exceptions are not being captured, so this run proves nothing");
 		sb.AppendLine("\ntraits used:" + (traits.Count == 0 ? " none" : ""));
 		foreach (var p in traits) sb.AppendLine("  " + p.Key + ": " + p.Value);
+		sb.AppendLine("\nfloops used:" + (floops.Count == 0 ? " none" : ""));
+		foreach (var p in floops) sb.AppendLine("  " + p.Key + ": " + p.Value);
 		sb.AppendLine("\nexceptions: " + exceptions.Values.Sum());
 		foreach (var p in exceptions) sb.AppendLine("  x" + p.Value + " " + p.Key);
 		sb.AppendLine("\nerrors logged: " + errors.Values.Sum());

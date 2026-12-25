@@ -72,7 +72,9 @@ public static class NationCheck
 				"SapphireMarine", "SpinosaurReaver", "TideCaptain", "ArmadaGunner", "AdmiraloftheDeep", "MarshRanger" })
 			{
 				CardForm form = CardDataManager.Instance.GetCard("Creature_NC_" + id, false);
-				if (form != null && form.Faction == nation) count++;
+				if (form == null || form.Faction != nation) continue;
+				count++;
+				if (!IsNewFloop(form)) { bad++; report.AppendLine("WRONG floop on " + id + ": " + form.ScriptName); }
 			}
 			report.AppendLine("cards for " + nation + ": " + count);
 			newCards += count;
@@ -86,6 +88,7 @@ public static class NationCheck
 			if (testDeck.CardCount() != 12) { bad++; report.AppendLine("expected 12 cards in the test deck"); }
 		}
 		bad += CheckTraits(report);
+		bad += CheckFloops(report);
 		if ((int)Faction.Universal != (int)LandscapeType.None)
 		{
 			report.AppendLine("Universal and None no longer line up");
@@ -106,6 +109,45 @@ public static class NationCheck
 		var c = new CreatureScript { Data = new CardItem(card), Owner = side, GameInstance = game, CurrentLane = game.GetLane(side, lane) };
 		c.CurrentLane.Scripts[0] = c;
 		return c;
+	}
+
+	// The card's effect class exists, has a visual to play and a description of its own.
+	private static bool IsNewFloop(CardForm form)
+	{
+		Type script = typeof(CreatureScript).Assembly.GetType(form.ScriptName ?? "");
+		string viz = string.IsNullOrEmpty(form.ScriptVizName) ? form.ScriptName : form.ScriptVizName;
+		string visuals = File.ReadAllText(Path.Combine(Application.streamingAssetsPath, "Blueprints/db_FloopActions.json"));
+		return script != null && typeof(CreatureScript).IsAssignableFrom(script) && form.FloopCost > 0
+			&& visuals.Contains("\"" + viz + "\"") && !string.IsNullOrEmpty(form.RawDescription) && !form.RawDescription.StartsWith("!!");
+	}
+
+	private static int CheckFloops(StringBuilder report)
+	{
+		int bad = 0;
+		Action<string, bool> check = (what, ok) => { report.AppendLine((ok ? "OK " : "WRONG ") + what); if (!ok) bad++; };
+		GameState game = GameState.Instance;
+		PlayerType me = PlayerType.User;
+		for (int i = 0; i < 4; i++) game.GetLane(me, i).Scripts[0] = null;
+
+		var card = new CreatureCard { ID = "check", Name = "check", Faction = Faction.Frostfang, BaseATK = 8, BaseDEF = 20, Type = CardType.Creature };
+		var grudge = new GrudgeATKBonus { Data = new CardItem(card), Owner = me, GameInstance = game, CurrentLane = game.GetLane(me, 0) };
+		grudge.CurrentLane.Scripts[0] = grudge;
+		check("Berserker can't floop unhurt", !grudge.CanFloop());
+		grudge.Damage = 5;
+		check("Berserker can floop when hurt", grudge.CanFloop());
+		grudge.DoResult(grudge);
+		check("Berserker gains 2 from 5 damage", grudge.ATK == 10);
+		check("Berserker doesn't count damage twice", !grudge.CanFloop());
+		grudge.Damage = 7;
+		grudge.DoResult(grudge);
+		check("Berserker counts new damage, odd point kept", grudge.ATK == 11);
+
+		var ranger = new RecallAlly { Data = new CardItem(card), Owner = me, GameInstance = game, CurrentLane = game.GetLane(me, 0) };
+		ranger.CurrentLane.Scripts[0] = ranger;
+		check("Marsh Ranger can't floop alone", !ranger.CanFloop());
+		Put(me, 1, Faction.Sapphire, 1, 5);
+		check("Marsh Ranger can recall an ally", ranger.CanFloop());
+		return bad;
 	}
 
 	// Plays each trait's rule on a bare board and compares it with the rule on the card.

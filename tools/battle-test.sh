@@ -5,6 +5,8 @@
 #   BOT_QUEST=1 tools/battle-test.sh     another quest
 #   BOT_PLAYER_DECK=Nations_Test_Deck    give the player that deck
 #   BOT_PLAYER_NATION=Swamp  BOT_ENEMY_NATION=Emerald   full decks of one nation (internal names)
+#   BOT_PLAYER_CARDS=Creature_Pig,...    a deck of just these cards
+#   BOT_MAGIC=10                         both sides start with this much magic
 #   BOT_SPEED=4                          run the game faster
 #   BOT_DECK_BUILDER=1                   first build a deck in the deck builder, then fight with it
 #   BOT_HP=300                           health for both sides (0 keeps the quest's own)
