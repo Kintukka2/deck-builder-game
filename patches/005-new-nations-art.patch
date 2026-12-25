@@ -1,0 +1,65 @@
+diff --git a/Assets/Scripts/Assembly-CSharp/CWLandscapeFillCards.cs b/Assets/Scripts/Assembly-CSharp/CWLandscapeFillCards.cs
+index e1c4d6a..8d78faa 100644
+--- a/Assets/Scripts/Assembly-CSharp/CWLandscapeFillCards.cs
++++ b/Assets/Scripts/Assembly-CSharp/CWLandscapeFillCards.cs
+@@ -25,7 +25,7 @@ public class CWLandscapeFillCards : MonoBehaviour
+ 	private void FillCard(LandscapeType t, int index, GameObject obj)
+ 	{
+ 		string factionName = GetFactionName(t);
+-		string spriteName = "Landscape_" + t.ToString() + "1";
++		string spriteName = "Landscape_" + t.VisualBase().ToString() + "1";
+ 		string spriteName2 = "Frame_Base_Landscape";
+ 		UISprite[] componentsInChildren = obj.GetComponentsInChildren<UISprite>(true);
+ 		UISprite[] array = componentsInChildren;
+diff --git a/Assets/Scripts/Assembly-CSharp/DailyGiftController.cs b/Assets/Scripts/Assembly-CSharp/DailyGiftController.cs
+index 017ce93..16862f1 100644
+--- a/Assets/Scripts/Assembly-CSharp/DailyGiftController.cs
++++ b/Assets/Scripts/Assembly-CSharp/DailyGiftController.cs
+@@ -366,7 +366,7 @@ public class DailyGiftController : MonoBehaviour
+ 			}
+ 		}
+ 		UITexture[] componentsInChildren3 = obj.GetComponentsInChildren<UITexture>(true);
+-		string text = ((card.Form.Type == CardType.Creature) ? ("Creatures/" + card.Form.Faction.ToString() + "/") : ((card.Form.Type == CardType.Building) ? "Buildings/" : ((card.Form.Type != CardType.Spell) ? string.Empty : "Spells/")));
++		string text = ((card.Form.Type == CardType.Creature) ? ("Creatures/" + card.Form.Faction.VisualBase().ToString() + "/") : ((card.Form.Type == CardType.Building) ? "Buildings/" : ((card.Form.Type != CardType.Spell) ? string.Empty : "Spells/")));
+ 		UITexture[] array3 = componentsInChildren3;
+ 		foreach (UITexture uITexture in array3)
+ 		{
+diff --git a/Assets/Scripts/Assembly-CSharp/GatchaRevealScript.cs b/Assets/Scripts/Assembly-CSharp/GatchaRevealScript.cs
+index 3fa7aa4..b322dd6 100644
+--- a/Assets/Scripts/Assembly-CSharp/GatchaRevealScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/GatchaRevealScript.cs
+@@ -370,7 +370,7 @@ public class GatchaRevealScript : MonoBehaviour
+ 			}
+ 		}
+ 		UITexture[] componentsInChildren3 = obj.GetComponentsInChildren<UITexture>(true);
+-		string text = ((card.Form.Type == CardType.Creature) ? ("Creatures/" + card.Form.Faction.ToString() + "/") : ((card.Form.Type == CardType.Building) ? "Buildings/" : ((card.Form.Type != CardType.Spell) ? string.Empty : "Spells/")));
++		string text = ((card.Form.Type == CardType.Creature) ? ("Creatures/" + card.Form.Faction.VisualBase().ToString() + "/") : ((card.Form.Type == CardType.Building) ? "Buildings/" : ((card.Form.Type != CardType.Spell) ? string.Empty : "Spells/")));
+ 		UITexture[] array3 = componentsInChildren3;
+ 		foreach (UITexture uITexture in array3)
+ 		{
+diff --git a/Assets/Scripts/Assembly-CSharp/PanelManagerBattle.cs b/Assets/Scripts/Assembly-CSharp/PanelManagerBattle.cs
+index 747b61b..9165603 100644
+--- a/Assets/Scripts/Assembly-CSharp/PanelManagerBattle.cs
++++ b/Assets/Scripts/Assembly-CSharp/PanelManagerBattle.cs
+@@ -283,7 +283,7 @@ public class PanelManagerBattle : MonoBehaviour
+ 			}
+ 		}
+ 		UITexture[] componentsInChildren3 = obj.GetComponentsInChildren<UITexture>(true);
+-		string text = ((card.Form.Type == CardType.Creature) ? ("Creatures/" + card.Form.Faction.ToString() + "/") : ((card.Form.Type == CardType.Building) ? "Buildings/" : ((card.Form.Type != CardType.Spell) ? string.Empty : "Spells/")));
++		string text = ((card.Form.Type == CardType.Creature) ? ("Creatures/" + card.Form.Faction.VisualBase().ToString() + "/") : ((card.Form.Type == CardType.Building) ? "Buildings/" : ((card.Form.Type != CardType.Spell) ? string.Empty : "Spells/")));
+ 		UITexture[] array3 = componentsInChildren3;
+ 		foreach (UITexture uITexture in array3)
+ 		{
+diff --git a/Assets/Scripts/Assembly-CSharp/PanelManagerDeck.cs b/Assets/Scripts/Assembly-CSharp/PanelManagerDeck.cs
+index d61f41a..2365406 100644
+--- a/Assets/Scripts/Assembly-CSharp/PanelManagerDeck.cs
++++ b/Assets/Scripts/Assembly-CSharp/PanelManagerDeck.cs
+@@ -153,7 +153,7 @@ public class PanelManagerDeck : MonoBehaviour
+ 			}
+ 		}
+ 		UITexture[] componentsInChildren3 = obj.GetComponentsInChildren<UITexture>(true);
+-		string text = ((card.Form.Type == CardType.Creature) ? ("Creatures/" + card.Form.Faction.ToString() + "/") : ((card.Form.Type == CardType.Building) ? "Buildings/" : ((card.Form.Type != CardType.Spell) ? string.Empty : "Spells/")));
++		string text = ((card.Form.Type == CardType.Creature) ? ("Creatures/" + card.Form.Faction.VisualBase().ToString() + "/") : ((card.Form.Type == CardType.Building) ? "Buildings/" : ((card.Form.Type != CardType.Spell) ? string.Empty : "Spells/")));
+ 		UITexture[] array3 = componentsInChildren3;
+ 		foreach (UITexture uITexture in array3)
+ 		{

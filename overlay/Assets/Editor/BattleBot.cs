@@ -1,0 +1,324 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+// Plays a real battle by itself and reports what broke. Run it through tools/battle-test.sh.
+// It starts the game from StartupScene, launches a quest, places landscapes, spins the bottle,
+// plays cards for the player, lets the game's own AI play the enemy, and records creature damage,
+// exceptions and pictures into <project>/Logs/battle/.
+// It only runs with server_url pointed at this machine, so it never touches the port's live server.
+[InitializeOnLoad]
+public static class BattleBot
+{
+	private const string Active = "BattleBot.active";
+	private static readonly string Dir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Logs/battle");
+
+	private static string questId, playerDeckId;
+	private static int maxTurns;
+	private static double limit, started, stepAt;
+	private const string SelfTest = "BattleBot self-test";
+	private static bool sawPlay, captureWorks;
+	private static bool launched, placed, spun, readied, finished;
+	private static BattlePhase lastPhase = BattlePhase.Start;
+	private static int lastTurn = -1, lastShotTurn = -1, shots;
+	private static string outcome = "", lastScenes = "", lastWaiting = "";
+	private static readonly List<string> log = new List<string>();
+	private static readonly Dictionary<string, int> exceptions = new Dictionary<string, int>();
+	private static readonly Dictionary<string, int> errors = new Dictionary<string, int>();
+	private static readonly Dictionary<CreatureScript, int> damage = new Dictionary<CreatureScript, int>();
+	private static readonly SortedDictionary<string, int> combatDamage = new SortedDictionary<string, int>();
+	private static readonly SortedDictionary<string, int> played = new SortedDictionary<string, int>();
+	private static readonly HashSet<string> phases = new HashSet<string>();
+
+	static BattleBot()
+	{
+		if (!SessionState.GetBool(Active, false)) return;
+		questId = Env("BOT_QUEST", "2");
+		playerDeckId = Env("BOT_PLAYER_DECK", "");
+		maxTurns = int.Parse(Env("BOT_TURNS", "10"));
+		limit = double.Parse(Env("BOT_SECONDS", "240"));
+		started = EditorApplication.timeSinceStartup;
+		Application.logMessageReceived += OnLog;
+		EditorApplication.update += Tick;
+	}
+
+	private static string Env(string key, string fallback)
+	{
+		string v = Environment.GetEnvironmentVariable(key);
+		return string.IsNullOrEmpty(v) ? fallback : v;
+	}
+
+	public static void Run()
+	{
+		string settings = File.ReadAllText(Path.Combine(Application.streamingAssetsPath, "server_settings.json"));
+		if (!settings.Contains("http://127.0.0.1"))
+		{
+			Console.Error.WriteLine("BattleBot refuses to run against a live server. Use tools/battle-test.sh.");
+			EditorApplication.Exit(3);
+			return;
+		}
+		Directory.CreateDirectory(Dir);
+		SessionState.SetBool(Active, true);
+		EditorSceneManager.OpenScene("Assets/Scene/Scenes/StartupScene.unity");
+		EditorApplication.EnterPlaymode();
+	}
+
+	private static void OnLog(string message, string stack, LogType type)
+	{
+		if (type == LogType.Log || type == LogType.Warning) return;
+		if (message.Contains(SelfTest)) { captureWorks = true; return; }
+		string where = string.Join(" < ", (stack ?? "").Split('\n').Where(l => l.Length > 0 && !l.StartsWith("UnityEngine.")).Take(4).ToArray());
+		string key = message.Split('\n')[0] + "  @ " + where;
+		var bag = (type == LogType.Exception) ? exceptions : errors;
+		int n;
+		bag.TryGetValue(key, out n);
+		bag[key] = n + 1;
+	}
+
+	private static void Note(string text)
+	{
+		log.Add(string.Format("{0,6:0.0}s  {1}", EditorApplication.timeSinceStartup - started, text));
+	}
+
+	private static void Tick()
+	{
+		if (finished) return;
+		double now = EditorApplication.timeSinceStartup;
+		if (!sawPlay && EditorApplication.isPlaying)
+		{
+			sawPlay = true;
+			Note("play mode started, graphics: " + SystemInfo.graphicsDeviceName);
+			UnityEngine.Debug.LogException(new Exception(SelfTest));   // proves exceptions reach OnLog
+		}
+		if (now - started > limit) { Finish("TIMEOUT in phase " + lastPhase + (launched ? "" : " (battle never launched)")); return; }
+		if (!EditorApplication.isPlaying) return;
+		string scenes = string.Join("+", Enumerable.Range(0, UnityEngine.SceneManagement.SceneManager.sceneCount).Select(i => UnityEngine.SceneManagement.SceneManager.GetSceneAt(i).name).ToArray());
+		if (scenes != lastScenes) { lastScenes = scenes; Note("scenes: " + scenes); }
+		if (now < stepAt) return;
+		stepAt = now + 0.1;
+		try { Step(); }
+		catch (Exception e) { Finish("BOT ERROR " + e); }
+	}
+
+	private static void Wait(double seconds) { stepAt = EditorApplication.timeSinceStartup + seconds; }
+
+	private static void Step()
+	{
+		if (!launched) { TryLaunch(); return; }
+		LandscapeManagerScript lands = LandscapeManagerScript.GetInstance();
+		BattlePhaseManager phaseMgr = BattlePhaseManager.GetInstance();
+		if (lands == null || phaseMgr == null || !GameState.Instance.IsSetUp || GameState.Instance.LandscapeManager == null) return;
+
+		BattlePhase phase = phaseMgr.Phase;
+		int turn = GameDataScript.GetInstance().Turn;
+		TrackDamage(phase);
+		if (phase != lastPhase || turn != lastTurn)
+		{
+			phases.Add(phase.ToString());
+			Note("turn " + turn + "  " + phase + "  HP " + GameState.Instance.GetHealth(PlayerType.User) + " vs " + GameState.Instance.GetHealth(PlayerType.Opponent));
+			if (phase == BattlePhase.P1Setup && turn != lastShotTurn) { lastShotTurn = turn; Shot("turn" + turn); }
+			if (phase.ToString().StartsWith("Result_") || phase == BattlePhase.GameOver) { Shot("end"); Finish("battle ended: " + phase); return; }
+			lastPhase = phase;
+			lastTurn = turn;
+		}
+		if (turn > maxTurns) { Finish("stopped after " + maxTurns + " turns"); return; }
+
+		if (!placed) { PlaceLandscapes(lands); return; }
+		if (!spun) { Spin(); return; }
+		if (!readied) { Ready(); return; }
+		if (phase == BattlePhase.P1Setup) PlayerTurn(phaseMgr);
+		else if (phase == BattlePhase.LootAfterP1Battle || phase == BattlePhase.LootAfterP2Battle) OpenChest();
+		else if (phase == BattlePhase.OutOfCards) Finish("player ran out of cards");
+	}
+
+	private static void TryLaunch()
+	{
+		PlayerInfoScript info = PlayerInfoScript.GetInstance();
+		string waiting = "info=" + (info != null) + " decks=" + AIDeckManager.Instance.Loaded + " flags=" + (DebugFlagsScript.GetInstance() != null)
+			+ " map=" + UnityEngine.Object.FindObjectsOfType<CWQuestLoad>(true).Length + " quest=" + (QuestManager.Instance.GetQuest(questId) != null)
+			+ " deck=" + (info != null && info.DeckManager != null && info.GetSelectedDeck() != null) + " leader=" + (info != null && info.DeckManager != null && info.GetSelectedDeck() != null && info.GetSelectedDeck().Leader != null);
+		if (waiting != lastWaiting) { lastWaiting = waiting; Note("waiting: " + waiting); }
+		if (info == null || info.DeckManager == null || !AIDeckManager.Instance.Loaded || DebugFlagsScript.GetInstance() == null) return;
+		if (UnityEngine.Object.FindObjectsOfType<CWQuestLoad>(true).Length == 0) return;
+		QuestData quest = QuestManager.Instance.GetQuest(questId);
+		if (quest == null || info.GetSelectedDeck() == null || info.GetSelectedDeck().Leader == null) return;
+
+		DebugFlagsScript.GetInstance().stopTutorial = true;
+		GlobalFlags.Instance.stopTutorial = true;
+		info.AutoBattleSetting = true;
+		// Skip the cutscene that plays before a quest's first win.
+		if (quest.NisPreLaunch != null) typeof(QuestData).GetProperty("NisPreLaunch").SetValue(quest, null, null);
+		Shot("menu");
+		Deck deck = info.GetSelectedDeckCopy();
+		if (playerDeckId.Length > 0)
+		{
+			LeaderItem leader = deck.Leader;
+			deck = AIDeckManager.Instance.GetDeckCopy(playerDeckId);
+			deck.Leader = leader;
+		}
+		var go = new GameObject("BattleBot", typeof(AudioSource), typeof(NisLaunchHelper), typeof(QuestLaunchHelper));
+		UnityEngine.Object.DontDestroyOnLoad(go);
+		go.GetComponent<QuestLaunchHelper>().LaunchQuest(questId, deck);
+		launched = true;
+		Note("launched quest " + questId + ", enemy deck " + quest.OpponentDeckID + ", player deck " + (playerDeckId.Length > 0 ? playerDeckId : "(selected)"));
+	}
+
+	private static void PlaceLandscapes(LandscapeManagerScript lands)
+	{
+		if (lands.ReadyButton == null || !lands.ReadyButton.scene.isLoaded) return;
+		Shot("landscapes");
+		for (int i = 0; i < 4; i++)
+		{
+			GameState.Instance.SetLandscape(PlayerType.User, i, GameState.Instance.GetLandscapeInDeck(PlayerType.User, i));
+			lands.populatedLandscapeCount++;
+		}
+		lands.UpdateLandscapes();
+		lands.ReadyButton.SendMessage("OnClick", SendMessageOptions.DontRequireReceiver);
+		placed = true;
+		Note("lanes: " + Lanes(PlayerType.User));
+		Wait(3);
+	}
+
+	private static string Lanes(PlayerType p)
+	{
+		return string.Join("/", Enumerable.Range(0, 4).Select(i => GameState.Instance.GetLandscapeType(p, i).ToString()).ToArray());
+	}
+
+	private static void Spin()
+	{
+		var bottle = UnityEngine.Object.FindObjectOfType<CWKetchupBottleScript>();
+		if (bottle == null) return;
+		bottle.SetSpinFlag();
+		spun = true;
+		Wait(1);
+	}
+
+	private static void Ready()
+	{
+		var bottle = UnityEngine.Object.FindObjectOfType<CWKetchupBottleScript>();
+		if (bottle == null || GameDataScript.GetInstance().FirstPlayer == 0) return;
+		Note("enemy lanes: " + Lanes(PlayerType.Opponent) + ", first player " + GameDataScript.GetInstance().FirstPlayer);
+		bottle.battleReadyButton.SendMessage("OnClick", SendMessageOptions.DontRequireReceiver);
+		readied = true;
+		int hp = int.Parse(Env("BOT_HP", "300"));
+		if (hp > 0) GameState.Instance.SetHealth(hp, hp);   // long enough to see plenty of combat
+		Wait(1);
+	}
+
+	// Play the best creature or building that fits, one per step; end the turn when nothing does.
+	private static void PlayerTurn(BattlePhaseManager phaseMgr)
+	{
+		GameState game = GameState.Instance;
+		if (game.IsSummoning(PlayerType.User)) return;
+		foreach (CardItem card in game.GetHand(PlayerType.User).OrderByDescending(c => c.Form.Cost).ToList())
+		{
+			if (card.Form.Type != CardType.Creature && card.Form.Type != CardType.Building) continue;
+			// Lanes facing an enemy creature first, so creatures actually fight each other.
+			foreach (Lane lane in game.GetLanes(PlayerType.User).OrderByDescending(l => l.OpponentLane.HasCreature()))
+			{
+				if (lane.HasCard(card.Form.Type) || !card.Form.CanPlay(PlayerType.User, lane.Index)) continue;
+				Count(played, "player " + card.Form.Faction, 1);
+				Note("player plays " + card.Form.Name + " in lane " + lane.Index);
+				game.Summon(PlayerType.User, lane.Index, card);
+				Wait(1);
+				return;
+			}
+		}
+		var branch = UnityEngine.Object.FindObjectsOfType<CWP1SetupBranch>(true).FirstOrDefault();
+		if (branch == null || !branch.gameObject.activeInHierarchy) return;
+		branch.Advance();
+		Wait(1);
+	}
+
+	// A beaten creature can leave a chest that the player has to tap before the battle continues.
+	private static void OpenChest()
+	{
+		foreach (var chest in UnityEngine.Object.FindObjectsOfType<CWLootingSequenceTrigger>())
+		{
+			Collider col = chest.GetComponent<Collider>();
+			if (chest.awarded || col == null || !col.enabled) continue;
+			Note("opens chest in lane " + chest.lane);
+			Shot("chest");
+			chest.SendMessage("OnClick", SendMessageOptions.DontRequireReceiver);
+			Wait(1);
+			return;
+		}
+	}
+
+	private static void TrackDamage(BattlePhase phase)
+	{
+		foreach (PlayerType side in new PlayerType[] { PlayerType.User, PlayerType.Opponent })
+		{
+			foreach (Lane lane in GameState.Instance.GetLanes(side))
+			{
+				if (lane == null || !lane.HasCreature()) continue;
+				CreatureScript c = lane.GetCreature();
+				int before;
+				if (!damage.TryGetValue(c, out before) && side == PlayerType.Opponent) Count(played, "enemy " + c.Data.Form.Faction, 1);
+				if (c.Damage > before && (phase == BattlePhase.P1Battle || phase == BattlePhase.P2Battle))
+				{
+					string by = c.Enemy == null ? "?" : c.Enemy.Data.Form.Faction.ToString();
+					Count(combatDamage, (side == PlayerType.User ? "enemy " : "player ") + by + " hit " + c.Data.Form.Faction, c.Damage - before);
+				}
+				damage[c] = c.Damage;
+			}
+		}
+	}
+
+	private static void Count(IDictionary<string, int> bag, string key, int n)
+	{
+		int old;
+		bag.TryGetValue(key, out old);
+		bag[key] = old + n;
+	}
+
+	// Batch mode has no Game window, so draw every active camera into a texture in depth order.
+	private static void Shot(string name)
+	{
+		if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null || shots >= 12) return;
+		var rt = new RenderTexture(1280, 720, 24);
+		foreach (Camera cam in Camera.allCameras.Where(c => c.targetTexture == null).OrderBy(c => c.depth))
+		{
+			cam.targetTexture = rt;
+			cam.Render();
+			cam.targetTexture = null;
+		}
+		RenderTexture old = RenderTexture.active;
+		RenderTexture.active = rt;
+		var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+		tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
+		RenderTexture.active = old;
+		File.WriteAllBytes(Path.Combine(Dir, string.Format("{0:00}-{1}.png", shots++, name)), tex.EncodeToPNG());
+		UnityEngine.Object.DestroyImmediate(tex);
+		UnityEngine.Object.DestroyImmediate(rt);
+	}
+
+	private static void Finish(string result)
+	{
+		finished = true;
+		outcome = result;
+		bool reachedCombat = phases.Contains("P1Battle") || phases.Contains("P2Battle");
+		bool ok = captureWorks && exceptions.Count == 0 && reachedCombat && combatDamage.Count > 0 && !result.StartsWith("TIMEOUT") && !result.StartsWith("BOT ERROR");
+		var sb = new StringBuilder();
+		sb.AppendLine((ok ? "PASS" : "FAIL") + "  " + outcome);
+		sb.AppendLine("\ncards played:");
+		foreach (var p in played) sb.AppendLine("  " + p.Key + ": " + p.Value);
+		sb.AppendLine("\ncreature combat damage:" + (combatDamage.Count == 0 ? " NONE" : ""));
+		foreach (var p in combatDamage) sb.AppendLine("  " + p.Key + ": " + p.Value);
+		if (!captureWorks) sb.AppendLine("\nWARNING: exceptions are not being captured, so this run proves nothing");
+		sb.AppendLine("\nexceptions: " + exceptions.Values.Sum());
+		foreach (var p in exceptions) sb.AppendLine("  x" + p.Value + " " + p.Key);
+		sb.AppendLine("\nerrors logged: " + errors.Values.Sum());
+		foreach (var p in errors.Take(15)) sb.AppendLine("  x" + p.Value + " " + p.Key);
+		sb.AppendLine("\ntimeline:");
+		foreach (string l in log) sb.AppendLine("  " + l);
+		File.WriteAllText(Path.Combine(Dir, "report.txt"), sb.ToString());
+		SessionState.SetBool(Active, false);
+		EditorApplication.Exit(ok ? 0 : 1);
+	}
+}

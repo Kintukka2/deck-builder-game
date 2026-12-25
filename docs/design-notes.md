@@ -125,6 +125,20 @@ attack * bonus). The port ships a five-faction cycle with every bonus at 0, so i
 `patches/004-new-nations-combat.patch` sizes the table from the `Faction` enum. This is where
 rock-paper-scissors between our eight nations can go, as data only.
 
+## The port talks to a live server
+
+In Play mode the port signs in as a guest and uploads its save to the port author's server
+(`server_url` in `StreamingAssets/server_settings.json`). If the server can't be reached it runs
+offline with a local save. The battle bot always runs with the address pointed at this machine.
+
+## Automated battle test
+
+`tools/battle-test.sh` plays a real battle from boot to combat with a fresh save and reports
+creature damage, exceptions and pictures. It fails if creatures never damage each other or
+anything throws. Not covered yet: the player using floops, spells or the commander ability, the
+deck builder, and the shop. Note that the port replaces Unity's `Debug` class with one that
+prints nothing, so use `UnityEngine.Debug` when a message has to appear.
+
 ## Workflow
 
 - The Card Wars port is a decompiled commercial game: reference and prototype base only, never

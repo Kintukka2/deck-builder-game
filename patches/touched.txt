@@ -3,13 +3,16 @@ Assets/Scripts/Assembly-CSharp/CWCommandCardFill.cs
 Assets/Scripts/Assembly-CSharp/CWLandscapeFillCards.cs
 Assets/Scripts/Assembly-CSharp/CWQuestLandscapes.cs
 Assets/Scripts/Assembly-CSharp/CWTBDragToMove.cs
+Assets/Scripts/Assembly-CSharp/DailyGiftController.cs
 Assets/Scripts/Assembly-CSharp/Faction.cs
 Assets/Scripts/Assembly-CSharp/FlippedLandscapeScript.cs
 Assets/Scripts/Assembly-CSharp/GameState.cs
+Assets/Scripts/Assembly-CSharp/GatchaRevealScript.cs
 Assets/Scripts/Assembly-CSharp/LandscapeManagerScript.cs
 Assets/Scripts/Assembly-CSharp/LandscapePreviewScript.cs
 Assets/Scripts/Assembly-CSharp/LandscapeType.cs
 Assets/Scripts/Assembly-CSharp/ManualLandscapeScript.cs
+Assets/Scripts/Assembly-CSharp/PanelManagerBattle.cs
 Assets/Scripts/Assembly-CSharp/PanelManagerDeck.cs
 Assets/Scripts/Assembly-CSharp/RPSMatrix.cs
 Assets/StreamingAssets/Blueprints/db_Creatures.json

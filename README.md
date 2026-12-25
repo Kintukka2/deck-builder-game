@@ -44,3 +44,12 @@ up. The result is written to `unity-project/Logs/nationcheck.txt`:
 ```bash
 Unity -batchmode -nographics -projectPath unity-project -executeMethod NationCheck.Run
 ```
+
+## Playing a battle automatically (Linux)
+
+```bash
+tools/battle-test.sh                                        # quest 2, default deck
+BOT_PLAYER_DECK=Nations_Test_Deck tools/battle-test.sh      # player uses the new nations
+```
+
+The report and pictures land in `unity-project/Logs/battle/`.
