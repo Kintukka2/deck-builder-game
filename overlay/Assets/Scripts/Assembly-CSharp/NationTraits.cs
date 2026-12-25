@@ -6,12 +6,14 @@ using UnityEngine;
 // The strong-against table is data: StreamingAssets/Blueprints/db_RPS.json.
 public static class NationTraits
 {
-	private const float AMBUSH_BONUS = 0.5f;
+	private const float AMBUSH_BONUS = 0.33f;
 	private const float RAGE_BONUS = 0.5f;
-	private const float RAGE_HEALTH = 0.5f;
-	private const int CARAVAN_SIZE = 2;
+	private const float RAGE_HEALTH = 1f;       // below this share of its health
+	public const int CARAVAN_SIZE = 2;
 	private const int CARAVAN_MAGIC = 1;
-	private const int BOMB_DAMAGE = 1;
+	public const int BOMB_DAMAGE = 2;
+	private const int WALL_BLOCK = 1;     // per neighbor
+	private const int WALL_ATTACK = 2;    // per neighbor
 
 	private const string ATTACK_UP = "FX_Battle_AttackUp";
 	private const string DEFENSE_UP = "FX_Battle_DefenseUp";
@@ -32,15 +34,23 @@ public static class NationTraits
 
 	private static readonly Dictionary<Faction, Trait> Traits = new Dictionary<Faction, Trait>
 	{
-		{ Faction.Plains, new Trait("Shield Wall", "-1 damage per Iron neighbor") },
-		{ Faction.Emerald, new Trait("Ambush", "first attack +50%") },
+		{ Faction.Plains, new Trait("Shield Wall", "+2 attack, -1 damage per Iron neighbor") },
+		{ Faction.Emerald, new Trait("Ambush", "first attack +33%") },
 		{ Faction.Sand, new Trait("Caravan", "2 in play give +1 magic") },
-		{ Faction.Swamp, new Trait("Undying", "survives first death") },
-		{ Faction.Frostfang, new Trait("Blood Rage", "+50% below half health") },
+		{ Faction.Swamp, new Trait("Undying", "your first to die survives") },
+		{ Faction.Frostfang, new Trait("Blood Rage", "+50% attack while hurt") },
 		{ Faction.Sapphire, new Trait("Plunder", "kills draw a card") },
 		{ Faction.Corn, new Trait("Discipline", "floop costs 1 less") },
-		{ Faction.Cotton, new Trait("Bombing Run", "fights hit hero for 1") }
+		{ Faction.Cotton, new Trait("Bombing Run", "fights hit hero for 2") }
 	};
+
+	// Traits switched off by the balance simulator, to see how much each one is worth.
+	public static readonly HashSet<Faction> Off = new HashSet<Faction>();
+
+	public static bool Has(Faction nation, Faction trait)
+	{
+		return nation == trait && !Off.Contains(trait);
+	}
 
 	// Raised whenever a trait or matchup changes something. Used by the battle test.
 	public static event Action<string> Triggered;
@@ -54,7 +64,7 @@ public static class NationTraits
 		NationTraitEffect.Show(creature, (what + " " + detail).Trim(), particle);
 	}
 
-	// "Undying: survives first death.", or empty for cards of no nation.
+	// "Undying: your first to die survives.", or empty for cards of no nation.
 	public static string Describe(Faction nation)
 	{
 		Trait trait;
@@ -92,12 +102,40 @@ public static class NationTraits
 
 	private static bool Is(CreatureScript creature, Faction nation)
 	{
-		return creature != null && creature.Data.Form.Faction == nation;
+		return creature != null && Has(creature.Data.Form.Faction, nation);
 	}
 
 	private static int Bonus(int attack, float share)
 	{
 		return Math.Max(1, Mathf.FloorToInt(attack * share + 0.5f));   // halves round up
+	}
+
+	// The rules themselves, shared by combat and by the AI's forecast. 0 when the trait doesn't apply.
+	public static int AmbushBonus(Faction nation, int attack, bool hasAttacked)
+	{
+		return (Has(nation, Faction.Emerald) && !hasAttacked && attack > 0) ? Bonus(attack, AMBUSH_BONUS) : 0;
+	}
+
+	public static int RageBonus(Faction nation, int attack, float health)
+	{
+		return (Has(nation, Faction.Frostfang) && health < RAGE_HEALTH && attack > 0) ? Bonus(attack, RAGE_BONUS) : 0;
+	}
+
+	public static int MatchupBonus(Faction nation, int attack, Faction? target)
+	{
+		float matchup = target.HasValue ? RPSMatrix.Instance.Factors[(int)nation, (int)target.Value] : 0f;
+		return (matchup > 0f && attack > 0) ? Bonus(attack, matchup) : 0;
+	}
+
+	public static int WallAttack(int attack, int allies)
+	{
+		return (attack > 0) ? allies * WALL_ATTACK : 0;
+	}
+
+	// An attack that would do something always does at least 1.
+	public static int WallDamage(int amount, int allies)
+	{
+		return (amount <= 1) ? amount : Math.Max(1, amount - allies * WALL_BLOCK);
 	}
 
 	// Damage for one combat attack before the defender's own reductions. target is null when it hits the hero.
@@ -108,62 +146,78 @@ public static class NationTraits
 		{
 			return 0;
 		}
-		int damage = attack;
-		if (Is(attacker, Faction.Emerald) && !attacker.HasAttacked)
+		Faction nation = attacker.Data.Form.Faction;
+		int ambush = AmbushBonus(nation, attack, attacker.HasAttacked);
+		if (ambush > 0)
 		{
-			damage += Bonus(attack, AMBUSH_BONUS);
-			Report(attacker, "Ambush", "+" + Bonus(attack, AMBUSH_BONUS), ATTACK_UP);
+			Report(attacker, "Ambush", "+" + ambush, ATTACK_UP);
 		}
-		if (Is(attacker, Faction.Frostfang) && attacker.GetHealthPct() < RAGE_HEALTH)
+		int rage = RageBonus(nation, attack, attacker.GetHealthPct());
+		if (rage > 0)
 		{
-			damage += Bonus(attack, RAGE_BONUS);
-			Report(attacker, "Blood Rage", "+" + Bonus(attack, RAGE_BONUS), ATTACK_UP);
+			Report(attacker, "Blood Rage", "+" + rage, ATTACK_UP);
 		}
-		if (target != null)
+		int wall = WallAttack(attack, WallAllies(attacker));
+		if (wall > 0)
 		{
-			float matchup = RPSMatrix.Instance.Factors[(int)attacker.Data.Form.Faction, (int)target.Data.Form.Faction];
-			if (matchup > 0f)
-			{
-				damage += Bonus(attack, matchup);
-				Report(attacker, "Strong", "+" + Bonus(attack, matchup), null);
-			}
+			Report(attacker, "Shield Wall", "+" + wall, ATTACK_UP);
+		}
+		int strong = (target == null) ? 0 : MatchupBonus(nation, attack, target.Data.Form.Faction);
+		if (strong > 0)
+		{
+			Report(attacker, "Strong", "+" + strong, null);
 		}
 		attacker.HasAttacked = true;
-		return damage;
+		return attack + wall + ambush + rage + strong;
 	}
 
-	// Shield Wall. An attack that would do something always does at least 1.
+	// Iron neighbors of an Iron creature.
+	private static int WallAllies(CreatureScript creature)
+	{
+		int allies = 0;
+		if (Is(creature, Faction.Plains) && creature.CurrentLane != null)
+		{
+			foreach (Lane lane in creature.CurrentLane.AdjacentLanes)
+			{
+				if (lane != null && Is(lane.GetCreature(), Faction.Plains))
+				{
+					allies++;
+				}
+			}
+		}
+		return allies;
+	}
+
+	// Shield Wall.
 	public static int ReduceDamage(CreatureScript defender, int amount)
 	{
-		if (amount <= 1 || !Is(defender, Faction.Plains) || defender.CurrentLane == null)
+		if (amount <= 1)
 		{
 			return amount;
 		}
-		int allies = 0;
-		foreach (Lane lane in defender.CurrentLane.AdjacentLanes)
-		{
-			if (lane != null && Is(lane.GetCreature(), Faction.Plains))
-			{
-				allies++;
-			}
-		}
+		int allies = WallAllies(defender);
 		if (allies == 0)
 		{
 			return amount;
 		}
-		int reduced = Math.Max(1, amount - allies);
+		int reduced = WallDamage(amount, allies);
 		Report(defender, "Shield Wall", "-" + (amount - reduced), DEFENSE_UP);
 		return reduced;
 	}
 
-	// Undying: once per time it is played, a creature that should die is left on 1 health.
+	public static bool UndyingReady(CreatureScript creature)
+	{
+		return Is(creature, Faction.Swamp) && !creature.GameInstance.UndyingUsed[(int)creature.Owner];
+	}
+
+	// Undying: the first creature of a side that should die in a battle is left on 1 health.
 	public static void TryUndying(CreatureScript creature)
 	{
-		if (creature.Health > 0 || creature.UndyingUsed || !Is(creature, Faction.Swamp))
+		if (creature.Health > 0 || !UndyingReady(creature))
 		{
 			return;
 		}
-		creature.UndyingUsed = true;
+		creature.GameInstance.UndyingUsed[(int)creature.Owner] = true;
 		creature.Damage = creature.DEF - 1;
 		Report(creature, "Undying", string.Empty, HEALTH_UP);
 	}
@@ -186,7 +240,7 @@ public static class NationTraits
 	// Caravan.
 	public static void StartTurn(GameState game, PlayerType player)
 	{
-		if (game.CreatureFactionCount(player, Faction.Sand) >= CARAVAN_SIZE)
+		if (!Off.Contains(Faction.Sand) && game.CreatureFactionCount(player, Faction.Sand) >= CARAVAN_SIZE)
 		{
 			game.AddMagicPoints(player, CARAVAN_MAGIC, false);
 			foreach (Lane lane in game.GetLanes(player))

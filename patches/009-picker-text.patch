@@ -1,0 +1,28 @@
+diff --git a/Assets/Scripts/Assembly-CSharp/ManualLandscapeScript.cs b/Assets/Scripts/Assembly-CSharp/ManualLandscapeScript.cs
+--- a/Assets/Scripts/Assembly-CSharp/ManualLandscapeScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/ManualLandscapeScript.cs
+@@ -59,6 +59,10 @@ public class ManualLandscapeScript : MonoBehaviour
+ 		Explain(nations[index]);
+ 	}
+ 
++	private const float PROMPT_WIDTH = 17f;   // in text heights
++
++	private Vector3 promptScale;
++
+ 	// Uses the "Tap the cards..." line above the lanes to say what the chosen nation does.
+ 	private void Explain(LandscapeType nation)
+ 	{
+@@ -67,6 +71,13 @@ public class ManualLandscapeScript : MonoBehaviour
+ 		if (label != null)
+ 		{
+ 			label.text = NationTraits.Describe((Faction)nation) + "\n" + NationTraits.DescribeStrengths(nation);
++			// Long lines shrink to stay on the dark box behind them.
++			if (promptScale == Vector3.zero)
++			{
++				promptScale = label.transform.localScale;
++			}
++			float fit = Mathf.Min(1f, PROMPT_WIDTH / label.relativeSize.x);
++			label.transform.localScale = new Vector3(promptScale.x * fit, promptScale.y * fit, promptScale.z);
+ 		}
+ 	}
+ 

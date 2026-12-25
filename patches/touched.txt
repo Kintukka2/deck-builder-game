@@ -1,5 +1,8 @@
 Assets/Resources/languages/EN_Names.bytes
+Assets/Scripts/Assembly-CSharp/BlockFloop.cs
+Assets/Scripts/Assembly-CSharp/BlockFloopTarget.cs
 Assets/Scripts/Assembly-CSharp/CWCommandCardFill.cs
+Assets/Scripts/Assembly-CSharp/CWFloopActionManager.cs
 Assets/Scripts/Assembly-CSharp/CWLandscapeFillCards.cs
 Assets/Scripts/Assembly-CSharp/CWQuestLandscapes.cs
 Assets/Scripts/Assembly-CSharp/CWTBDragToMove.cs
@@ -9,6 +12,7 @@ Assets/Scripts/Assembly-CSharp/CreatureScript.cs
 Assets/Scripts/Assembly-CSharp/DailyGiftController.cs
 Assets/Scripts/Assembly-CSharp/Faction.cs
 Assets/Scripts/Assembly-CSharp/FlippedLandscapeScript.cs
+Assets/Scripts/Assembly-CSharp/FloopAdjacent.cs
 Assets/Scripts/Assembly-CSharp/GameState.cs
 Assets/Scripts/Assembly-CSharp/GatchaRevealScript.cs
 Assets/Scripts/Assembly-CSharp/LandscapeManagerScript.cs

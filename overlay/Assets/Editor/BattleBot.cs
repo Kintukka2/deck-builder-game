@@ -130,6 +130,17 @@ public static class BattleBot
 		BattlePhaseManager phaseMgr = BattlePhaseManager.GetInstance();
 		if (lands == null || phaseMgr == null || !GameState.Instance.IsSetUp || GameState.Instance.LandscapeManager == null) return;
 
+		if (Env("BOT_SIM", "") == "1")
+		{
+			finished = true;
+			string result = BattleSim.Run();
+			if (exceptions.Count > 0) result += "\nlogged exceptions:\n" + string.Join("\n", exceptions.Select(e => "  x" + e.Value + " " + e.Key).ToArray());
+			File.WriteAllText(Path.Combine(Dir, "report.txt"), result);
+			SessionState.SetBool(Active, false);
+			EditorApplication.Exit(result.Contains("failed games: 0") && exceptions.Count == 0 ? 0 : 1);
+			return;
+		}
+
 		BattlePhase phase = phaseMgr.Phase;
 		int turn = GameDataScript.GetInstance().Turn;
 		if (speed > 1f && Time.timeScale == 1f) Time.timeScale = speed;
