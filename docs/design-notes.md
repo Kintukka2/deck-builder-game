@@ -114,8 +114,8 @@ drops the new cards into your collection.
 | Frostfang Clans | Frostfang Raider, Rimefeather Charger, Longhouse Berserker, Woolly Rhino Guard, Glacier Warchief, Skald of the North | Cotton |
 | Sapphire Armada | Sapphire Marine, Spinosaur Reaver, Tide Captain, Armada Gunner, Admiral of the Deep, Marsh Ranger | Plains |
 
-The effects are the donor card's, so they do not yet fit the names. Real card design replaces
-them. Quest 2 has since moved to a gentler deck (`Nations_Quest2_Deck`); `Nations_Test_Deck` is kept
+Their floops are listed under "Floops of the new nations".
+Quest 2 has since moved to a gentler deck (`Nations_Quest2_Deck`); `Nations_Test_Deck` is kept
 for the battle test. `NationStarterPack` gives the player one of each of the 18 cards if they own none.
 
 ## Nation identities
@@ -137,8 +137,36 @@ Matchups are data (`db_RPS.json`): +25% damage, at least 1, no penalty the other
 Iron, Frostfang, Emerald, Skybound, Ivory, Jade, Pale, Sapphire each nation beats the next two.
 
 Known limits: the enemy AI does not plan around traits or matchups, and Undying and Caravan are the
-likeliest to need tuning. Next: new floops for the 18 new-nation cards (agreed list: Emerald tricks,
-Frostfang risk and rage, Sapphire raids and cards).
+likeliest to need tuning.
+
+When a trait or matchup fires, `NationTraitEffect` floats its name over the creature in the nation's
+colour, with one of the port's own particles. Discipline has no effect: it is already in the floop cost.
+
+## Floops of the new nations
+
+Set in `patches/008-new-floops.sh`. Costs are before Discipline. `GrudgeATKBonus` and `RecallAlly` are
+our own effects; the rest reuse the port's. Animations are the port's in every case.
+
+| Card | ATK/DEF | Cost | Floop |
+|---|---|---|---|
+| Emerald Scout | 2/5 | 1 | the enemy across cannot floop next turn |
+| Treetop Archer | 6/7 | 2 | 4 damage to any enemy creature |
+| Canopy Sentinel | 4/14 | 2 | protects one of your creatures from the next attack |
+| Raptor Flanker | 10/13 | 2 | 4 damage to the enemy across and its neighbors |
+| Shade Agent | 15/16 | 3 | next battle, attacks on the enemy across hit its hero instead |
+| Warden of the Grove | 14/28 | 3 | +3 attack for your Emerald creatures |
+| Frostfang Raider | 3/7 | 1 | 3 damage to the enemy across, 2 to itself |
+| Rimefeather Charger | 6/13 | 1 | +3 attack, 3 damage to itself |
+| Skald of the North | 5/11 | 2 | +2 attack for its neighbors |
+| Longhouse Berserker | 8/20 | 2 | +1 attack per 2 damage taken, each damage counted once |
+| Woolly Rhino Guard | 10/26 | 3 | +5 defense for itself and its neighbors |
+| Glacier Warchief | 18/30 | 4 | nothing can be played in the lane across next turn |
+| Sapphire Marine | 2/6 | 2 | +1 attack |
+| Marsh Ranger | 8/8 | 1 | returns another of your creatures to your hand |
+| Spinosaur Reaver | 6/12 | 2 | 3 damage to the enemy across, heals itself 3 |
+| Tide Captain | 9/16 | 3 | returns the enemy across to its owner's hand |
+| Armada Gunner | 12/20 | 3 | 3 damage to the enemy across and the enemy hero |
+| Admiral of the Deep | 14/28 | 3 | draws 2 cards |
 
 ## The port talks to a live server
 
@@ -151,8 +179,8 @@ offline with a local save. The battle bot always runs with the address pointed a
 `tools/battle-test.sh` plays a real battle from boot to combat with a fresh save and reports
 creature damage, exceptions and pictures. It fails if creatures never damage each other or
 anything throws. With `BOT_DECK_BUILDER=1` it first builds a deck
-and picks landscapes in the deck builder. Not covered yet: the player using floops, spells or the
-commander ability, and the shop. Note that the port replaces Unity's `Debug` class with one that
+and picks landscapes in the deck builder. It plays the player's floops too. Not covered yet: the
+player's spells and commander ability, and the shop. Note that the port replaces Unity's `Debug` class with one that
 prints nothing, so use `UnityEngine.Debug` when a message has to appear.
 
 ## Workflow

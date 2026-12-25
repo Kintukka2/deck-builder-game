@@ -13,6 +13,11 @@ public static class NationTraits
 	private const int CARAVAN_MAGIC = 1;
 	private const int BOMB_DAMAGE = 1;
 
+	private const string ATTACK_UP = "FX_Battle_AttackUp";
+	private const string DEFENSE_UP = "FX_Battle_DefenseUp";
+	private const string HEALTH_UP = "FX_Battle_HealthUp";
+	private const string POINT_UP = "FX_Battle_PointUp";
+
 	private class Trait
 	{
 		public string Name;
@@ -40,12 +45,13 @@ public static class NationTraits
 	// Raised whenever a trait or matchup changes something. Used by the battle test.
 	public static event Action<string> Triggered;
 
-	private static void Report(string what)
+	private static void Report(CreatureScript creature, string what, string detail, string particle)
 	{
 		if (Triggered != null)
 		{
 			Triggered(what);
 		}
+		NationTraitEffect.Show(creature, (what + " " + detail).Trim(), particle);
 	}
 
 	// "Undying: survives first death.", or empty for cards of no nation.
@@ -106,12 +112,12 @@ public static class NationTraits
 		if (Is(attacker, Faction.Emerald) && !attacker.HasAttacked)
 		{
 			damage += Bonus(attack, AMBUSH_BONUS);
-			Report("Ambush");
+			Report(attacker, "Ambush", "+" + Bonus(attack, AMBUSH_BONUS), ATTACK_UP);
 		}
 		if (Is(attacker, Faction.Frostfang) && attacker.GetHealthPct() < RAGE_HEALTH)
 		{
 			damage += Bonus(attack, RAGE_BONUS);
-			Report("Blood Rage");
+			Report(attacker, "Blood Rage", "+" + Bonus(attack, RAGE_BONUS), ATTACK_UP);
 		}
 		if (target != null)
 		{
@@ -119,7 +125,7 @@ public static class NationTraits
 			if (matchup > 0f)
 			{
 				damage += Bonus(attack, matchup);
-				Report("Matchup");
+				Report(attacker, "Strong", "+" + Bonus(attack, matchup), null);
 			}
 		}
 		attacker.HasAttacked = true;
@@ -145,8 +151,9 @@ public static class NationTraits
 		{
 			return amount;
 		}
-		Report("Shield Wall");
-		return Math.Max(1, amount - allies);
+		int reduced = Math.Max(1, amount - allies);
+		Report(defender, "Shield Wall", "-" + (amount - reduced), DEFENSE_UP);
+		return reduced;
 	}
 
 	// Undying: once per time it is played, a creature that should die is left on 1 health.
@@ -158,7 +165,7 @@ public static class NationTraits
 		}
 		creature.UndyingUsed = true;
 		creature.Damage = creature.DEF - 1;
-		Report("Undying");
+		Report(creature, "Undying", string.Empty, HEALTH_UP);
 	}
 
 	// After a creature has fought another creature.
@@ -167,12 +174,12 @@ public static class NationTraits
 		if (Is(attacker, Faction.Sapphire) && target.Health <= 0)
 		{
 			game.DrawCard(attacker.Owner);
-			Report("Plunder");
+			Report(attacker, "Plunder", "+1 card", POINT_UP);
 		}
 		if (Is(attacker, Faction.Cotton) && attacker.ATK > 0)
 		{
 			game.DealDamage(!attacker.Owner, BOMB_DAMAGE);
-			Report("Bombing Run");
+			Report(attacker, "Bombing Run", "-" + BOMB_DAMAGE, null);
 		}
 	}
 
@@ -182,7 +189,14 @@ public static class NationTraits
 		if (game.CreatureFactionCount(player, Faction.Sand) >= CARAVAN_SIZE)
 		{
 			game.AddMagicPoints(player, CARAVAN_MAGIC, false);
-			Report("Caravan");
+			foreach (Lane lane in game.GetLanes(player))
+			{
+				if (Is(lane.GetCreature(), Faction.Sand))
+				{
+					Report(lane.GetCreature(), "Caravan", "+" + CARAVAN_MAGIC + " magic", POINT_UP);
+					break;
+				}
+			}
 		}
 	}
 }
