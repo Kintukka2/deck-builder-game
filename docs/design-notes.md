@@ -98,8 +98,7 @@ so `Universal` and `None` stay at 5 and the numbers stored in scenes stay valid)
 art, each new nation borrows an original landscape's look: Emerald uses Corn, Frostfang uses
 Cotton, Sapphire uses Plains (see `NationExtensions.VisualBase`). Game rules use the real type.
 
-Known leftovers: the deck builder's landscape picker UI still only has the original five slots,
-new nations have no cards yet, and the 3D landscapes, lane highlight effects, card art and card names are still
+Known leftovers:  the 3D landscapes, lane highlight effects, card art and card names are still
 the original Card Wars art until the art pass.
 
 ## Stage 3: first cards for the new nations (placeholders)
@@ -116,7 +115,8 @@ drops the new cards into your collection.
 | Sapphire Armada | Sapphire Marine, Spinosaur Reaver, Tide Captain, Armada Gunner, Admiral of the Deep, Marsh Ranger | Plains |
 
 The effects are the donor card's, so they do not yet fit the names. Real card design replaces
-them. The deck builder cannot pick the new landscapes yet (its picker has five slots).
+them. Quest 2 has since moved to a gentler deck (`Nations_Quest2_Deck`); `Nations_Test_Deck` is kept
+for the battle test. `NationStarterPack` gives the player one of each of the 18 cards if they own none.
 
 ## Nation matchups (already in the engine)
 
@@ -135,8 +135,9 @@ offline with a local save. The battle bot always runs with the address pointed a
 
 `tools/battle-test.sh` plays a real battle from boot to combat with a fresh save and reports
 creature damage, exceptions and pictures. It fails if creatures never damage each other or
-anything throws. Not covered yet: the player using floops, spells or the commander ability, the
-deck builder, and the shop. Note that the port replaces Unity's `Debug` class with one that
+anything throws. With `BOT_DECK_BUILDER=1` it first builds a deck
+and picks landscapes in the deck builder. Not covered yet: the player using floops, spells or the
+commander ability, and the shop. Note that the port replaces Unity's `Debug` class with one that
 prints nothing, so use `UnityEngine.Debug` when a message has to appear.
 
 ## Workflow
@@ -150,6 +151,7 @@ prints nothing, so use `UnityEngine.Debug` when a message has to appear.
 
 ## Open questions
 
+- Revisit: switch the game to offline only (kept online for now, see "The port talks to a live server").
 - Names for the third chest tier and the fourth quality tier.
 - Timing ring: keep, or auto-resolve only?
 - Run length target: 45 or 90 minutes.

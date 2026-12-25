@@ -21,6 +21,8 @@ public static class BattleBot
 	private static string questId, playerDeckId;
 	private static int maxTurns;
 	private static double limit, started, stepAt;
+	private static int deckStep = -1;   // -1 not started, -2 done
+	private static readonly List<string> problems = new List<string>();
 	private const string SelfTest = "BattleBot self-test";
 	private static bool sawPlay, captureWorks;
 	private static bool launched, placed, spun, readied, finished;
@@ -109,6 +111,7 @@ public static class BattleBot
 
 	private static void Step()
 	{
+		if (!launched && deckStep >= 0) { DeckBuilder(); return; }
 		if (!launched) { TryLaunch(); return; }
 		LandscapeManagerScript lands = LandscapeManagerScript.GetInstance();
 		BattlePhaseManager phaseMgr = BattlePhaseManager.GetInstance();
@@ -148,6 +151,8 @@ public static class BattleBot
 		QuestData quest = QuestManager.Instance.GetQuest(questId);
 		if (quest == null || info.GetSelectedDeck() == null || info.GetSelectedDeck().Leader == null) return;
 
+		if (Env("BOT_DECK_BUILDER", "") == "1" && deckStep == -1) { deckStep = 0; Wait(12); return; }   // let the startup logos finish
+
 		DebugFlagsScript.GetInstance().stopTutorial = true;
 		GlobalFlags.Instance.stopTutorial = true;
 		info.AutoBattleSetting = true;
@@ -166,6 +171,104 @@ public static class BattleBot
 		go.GetComponent<QuestLaunchHelper>().LaunchQuest(questId, deck);
 		launched = true;
 		Note("launched quest " + questId + ", enemy deck " + quest.OpponentDeckID + ", player deck " + (playerDeckId.Length > 0 ? playerDeckId : "(selected)"));
+	}
+
+	private static GameObject Find(string path)
+	{
+		return Resources.FindObjectsOfTypeAll<Transform>().Where(t => t.gameObject.scene.isLoaded && Path3(t).EndsWith(path)).Select(t => t.gameObject).FirstOrDefault();
+	}
+
+	private static string Path3(Transform t)
+	{
+		return (t.parent == null ? "" : (t.parent.parent == null ? "" : t.parent.parent.name + "/") + t.parent.name + "/") + t.name;
+	}
+
+	private static void Check(bool ok, string what)
+	{
+		Note((ok ? "ok: " : "PROBLEM: ") + what);
+		if (!ok) problems.Add(what);
+	}
+
+	// Builds a deck from all eight nations' cards through the real picker, then checks it survives a save.
+	private static void DeckBuilder()
+	{
+		PlayerInfoScript info = PlayerInfoScript.GetInstance();
+		PlayerDeckManager decks = info.DeckManager;
+		Deck deck = info.GetSelectedDeck();
+		switch (deckStep)
+		{
+		case 0:
+			var fresh = decks.Inventory.Where(c => c.Form.ID.StartsWith("Creature_NC_")).ToList();
+			Check(fresh.Count == 18, "starter pack gave " + fresh.Count + " of 18 new-nation cards, " + decks.Inventory.Count + " of " + info.MaxInventory + " cards owned");
+			while (deck.CardCount() > 3) deck.RemoveCard(deck.GetCard(deck.CardCount() - 1));
+			foreach (CardItem card in fresh.OrderBy(c => c.Form.Cost).Take(12)) deck.AddCard(card);
+			decks.DetermineMembership();
+			Find("DeckManager UI Panel/TweenController_Build").SendMessage("OnClick", SendMessageOptions.DontRequireReceiver);
+			Wait(3);
+			break;
+		case 1:
+			Find("A_0_DeckMenu/1_Custom").SendMessage("OnClick", SendMessageOptions.DontRequireReceiver);
+			Wait(3);
+			break;
+		case 2:
+			// The menu's Deck button normally switches these cameras on.
+			foreach (Camera cam in Resources.FindObjectsOfTypeAll<Camera>().Where(c => c.gameObject.scene.name == "DeckManagerScene" && c.name.StartsWith("DeckManager UI")))
+			{
+				cam.gameObject.SetActive(true);
+				cam.enabled = true;
+			}
+			// A fresh save shows the Terms popup over everything; hide it (without accepting) to see the screen.
+			foreach (UILabel label in UnityEngine.Object.FindObjectsByType<UILabel>(FindObjectsSortMode.None).Where(l => l.text.Contains("Terms of")))
+			{
+				Transform t = label.transform;
+				while (t.parent != null && t.parent.GetComponent<UIPanel>() == null) t = t.parent;
+				Note("hiding popup " + Path3(t));
+				(t.parent != null ? t.parent : t).gameObject.SetActive(false);
+			}
+			Shot("deck-builder");
+			Find("BottomButtons/LandscapeButton").SendMessage("OnClick", SendMessageOptions.DontRequireReceiver);
+			Wait(2);
+			break;
+		case 3:
+			Shot("picker-before");
+			ManualLandscapeToggle[] cards = UnityEngine.Object.FindObjectsByType<ManualLandscapeToggle>(FindObjectsSortMode.None).OrderBy(c => c.LaneID).ToArray();
+			Check(cards.Length == 4, "picker shows " + cards.Length + " lane cards");
+			if (cards.Length != 4) break;
+			var seen = new List<string>();
+			UICamera.currentTouchID = -1;
+			for (int i = 0; i < 8; i++)
+			{
+				cards[0].SendMessage("OnClick");
+				seen.Add(deck.GetLandscape(0) + "=" + cards[0].LandscapeName.text);
+				bool art = cards[0].LandscapeArt.atlas.GetSprite(cards[0].LandscapeArt.spriteName) != null;
+				if (!art) Check(false, "no picture " + cards[0].LandscapeArt.spriteName);
+			}
+			Check(seen.Distinct().Count() == 8, "tapping reaches: " + string.Join(", ", seen.ToArray()));
+			LandscapeType now = deck.GetLandscape(0);
+			cards[0].SendMessage("OnClick");
+			UICamera.currentTouchID = -2;
+			cards[0].SendMessage("OnClick");
+			UICamera.currentTouchID = -1;
+			Check(deck.GetLandscape(0) == now, "right click goes back");
+			LandscapeType[] want = { LandscapeType.Emerald, LandscapeType.Frostfang, LandscapeType.Sapphire, LandscapeType.Swamp };
+			for (int lane = 0; lane < 4; lane++)
+				for (int i = 0; i < 8 && deck.GetLandscape(lane) != want[lane]; i++) cards[lane].SendMessage("OnClick");
+			Check(Enumerable.Range(0, 4).All(l => deck.GetLandscape(l) == want[l]), "picked Emerald/Frostfang/Sapphire/Swamp by tapping");
+			Wait(0.5);
+			break;
+		case 4:
+			Shot("picker-after");
+			string before = decks.Serialize();
+			var saved = JsonFx.Json.JsonReader.Deserialize<Dictionary<string, object>>(before);
+			var loaded = new PlayerDeckManager();
+			loaded.InventoryFromDict(saved);
+			Check(loaded.Serialize().Substring(0, 200) == before.Substring(0, 200) && loaded.Inventory.Count == decks.Inventory.Count, "deck and cards survive save and load");
+			break;
+		default:
+			deckStep = -2;
+			return;
+		}
+		deckStep++;
 	}
 
 	private static void PlaceLandscapes(LandscapeManagerScript lands)
@@ -280,7 +383,7 @@ public static class BattleBot
 	// Batch mode has no Game window, so draw every active camera into a texture in depth order.
 	private static void Shot(string name)
 	{
-		if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null || shots >= 12) return;
+		if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null || shots >= 16) return;
 		var rt = new RenderTexture(1280, 720, 24);
 		foreach (Camera cam in Camera.allCameras.Where(c => c.targetTexture == null).OrderBy(c => c.depth))
 		{
@@ -303,9 +406,10 @@ public static class BattleBot
 		finished = true;
 		outcome = result;
 		bool reachedCombat = phases.Contains("P1Battle") || phases.Contains("P2Battle");
-		bool ok = captureWorks && exceptions.Count == 0 && reachedCombat && combatDamage.Count > 0 && !result.StartsWith("TIMEOUT") && !result.StartsWith("BOT ERROR");
+		bool ok = captureWorks && problems.Count == 0 && exceptions.Count == 0 && reachedCombat && combatDamage.Count > 0 && !result.StartsWith("TIMEOUT") && !result.StartsWith("BOT ERROR");
 		var sb = new StringBuilder();
 		sb.AppendLine((ok ? "PASS" : "FAIL") + "  " + outcome);
+		foreach (string p in problems) sb.AppendLine("PROBLEM: " + p);
 		sb.AppendLine("\ncards played:");
 		foreach (var p in played) sb.AppendLine("  " + p.Key + ": " + p.Value);
 		sb.AppendLine("\ncreature combat damage:" + (combatDamage.Count == 0 ? " NONE" : ""));

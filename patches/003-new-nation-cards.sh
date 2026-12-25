@@ -98,4 +98,5 @@ add_name "!!CREATURE_SHORTNAME_NC_ADMIRALOFTHEDEEP" "Admiral of the Deep"
 add_name "!!CREATURE_NAME_NC_MARSHRANGER" "Marsh Ranger"
 add_name "!!CREATURE_SHORTNAME_NC_MARSHRANGER" "Marsh Ranger"
 
-grep -q '"Deck":"Nations_Test_Deck"' "$BP/db_Quest.json" || { echo "patch 003 failed to apply" >&2; exit 1; }
+# (006 later moves quest 2 to another deck, so check the deck itself, not the quest.)
+grep -q '"DeckID":"Nations_Test_Deck"' "$BP/db_Decks.json" || { echo "patch 003 failed to apply" >&2; exit 1; }
