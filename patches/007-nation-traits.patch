@@ -1,0 +1,116 @@
+diff --git a/Assets/Scripts/Assembly-CSharp/CardDataManager.cs b/Assets/Scripts/Assembly-CSharp/CardDataManager.cs
+index edd1e88..1d7fd83 100644
+--- a/Assets/Scripts/Assembly-CSharp/CardDataManager.cs
++++ b/Assets/Scripts/Assembly-CSharp/CardDataManager.cs
+@@ -91,6 +91,7 @@ public class CardDataManager : ILoadable
+ 		{
+ 			CreatureCard CurrentCard = new CreatureCard();
+ 			FillCardData(dict, CurrentCard);
++			NationTraits.ApplyToCard(CurrentCard);
+ 			CurrentCard.ObjectName = TFUtils.LoadString(dict, "ObjectName");
+ 			CurrentCard.BaseATK = TFUtils.LoadInt(dict, "ATK");
+ 			CurrentCard.BaseDEF = TFUtils.LoadInt(dict, "DEF");
+diff --git a/Assets/Scripts/Assembly-CSharp/CreatureBattleScript.cs b/Assets/Scripts/Assembly-CSharp/CreatureBattleScript.cs
+index 969dd1d..c54cd61 100644
+--- a/Assets/Scripts/Assembly-CSharp/CreatureBattleScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/CreatureBattleScript.cs
+@@ -73,15 +73,7 @@ public class CreatureBattleScript : MonoBehaviour
+ 		if (GameInstance.LaneHasCreature(!Player, index) && !GameInstance.GetCreature(!Player, index).Helpless)
+ 		{
+ 			CreatureScript creature2 = GameInstance.GetCreature(!Player, index);
+-			int faction = (int)creature.Data.Form.Faction;
+-			int faction2 = (int)creature2.Data.Form.Faction;
+-			DamageScripts[(int)(!Player)].UpdateLabel(creature.ATK);
+-			int aTK = creature.ATK;
+-			aTK = (int)((float)aTK + (float)aTK * RPSMatrix.Instance.Factors[faction, faction2]);
+-			if (aTK < 0)
+-			{
+-				aTK = 0;
+-			}
++			int aTK = NationTraits.AttackDamage(creature, creature2);
+ 			CWBattleSequenceController instance = CWBattleSequenceController.GetInstance();
+ 			BattlePhaseManager instance2 = BattlePhaseManager.GetInstance();
+ 			if (instance.result == "Crit" && instance2.Phase == BattlePhase.P1Battle)
+@@ -89,10 +81,12 @@ public class CreatureBattleScript : MonoBehaviour
+ 				aTK = (int)((float)aTK * instance.damageModifierCrit);
+ 			}
+ 			creature2.TakeDamage(creature, aTK);
++			DamageScripts[(int)(!Player)].UpdateLabel(creature2.DamageLastTurn);
++			NationTraits.AfterFight(GameInstance, creature, creature2);
+ 		}
+ 		else
+ 		{
+-			GameInstance.DealDamage(!Player, creature.ATK - GameInstance.GetATKPenalty(Player), lane.Index);
++			GameInstance.DealDamage(!Player, NationTraits.AttackDamage(creature, null) - GameInstance.GetATKPenalty(Player), lane.Index);
+ 		}
+ 	}
+ 
+diff --git a/Assets/Scripts/Assembly-CSharp/CreatureScript.cs b/Assets/Scripts/Assembly-CSharp/CreatureScript.cs
+index 26fe43f..bbfa8ee 100644
+--- a/Assets/Scripts/Assembly-CSharp/CreatureScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/CreatureScript.cs
+@@ -12,6 +12,10 @@ public class CreatureScript : CardScript
+ 
+ 	public bool MarkedForDeath { get; set; }
+ 
++	public bool HasAttacked { get; set; }
++
++	public bool UndyingUsed { get; set; }
++
+ 	public int DamageReduction { get; set; }
+ 
+ 	public float DamageFactor { get; set; }
+@@ -131,8 +135,10 @@ public class CreatureScript : CardScript
+ 		{
+ 			num = 0;
+ 		}
++		num = NationTraits.ReduceDamage(this, num);
+ 		Damage += num;
+ 		DamageLastTurn = num;
++		NationTraits.TryUndying(this);
+ 		if (Health <= 0 && Source is CreatureScript && Source.CurrentLane.HasBuilding())
+ 		{
+ 			BuildingScript building = Source.CurrentLane.GetBuilding();
+diff --git a/Assets/Scripts/Assembly-CSharp/GameState.cs b/Assets/Scripts/Assembly-CSharp/GameState.cs
+index 38c38c7..6f14d1d 100644
+--- a/Assets/Scripts/Assembly-CSharp/GameState.cs
++++ b/Assets/Scripts/Assembly-CSharp/GameState.cs
+@@ -902,6 +902,7 @@ public class GameState
+ 					continue;
+ 				}
+ 				CreatureScript creature = GetCreature(i, j);
++				NationTraits.TryUndying(creature);
+ 				if (creature.Health <= 0 && !creature.MarkedForDeath)
+ 				{
+ 					DiscardCard(i, creature.Data);
+@@ -1906,6 +1907,7 @@ public class GameState
+ 				}
+ 			}
+ 		}
++		NationTraits.StartTurn(this, player);
+ 		while (PersistentSpellsInEffect[(int)(!player)].Count > 0)
+ 		{
+ 			CardScript cardScript = PersistentSpellsInEffect[(int)(!player)][0];
+diff --git a/Assets/Scripts/Assembly-CSharp/ManualLandscapeScript.cs b/Assets/Scripts/Assembly-CSharp/ManualLandscapeScript.cs
+index 55faf28..2dce614 100644
+--- a/Assets/Scripts/Assembly-CSharp/ManualLandscapeScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/ManualLandscapeScript.cs
+@@ -56,6 +56,18 @@ public class ManualLandscapeScript : MonoBehaviour
+ 		}
+ 		deck.SetLandscape(toggle.LaneID - 1, nations[index]);
+ 		Show(toggle, nations[index]);
++		Explain(nations[index]);
++	}
++
++	// Uses the "Tap the cards..." line above the lanes to say what the chosen nation does.
++	private void Explain(LandscapeType nation)
++	{
++		Transform prompt = transform.parent.Find("Buttons/Prompt");
++		UILabel label = (prompt == null) ? null : prompt.GetComponent<UILabel>();
++		if (label != null)
++		{
++			label.text = NationTraits.Describe((Faction)nation) + "\n" + NationTraits.DescribeStrengths(nation);
++		}
+ 	}
+ 
+ 	private void Show(ManualLandscapeToggle toggle, LandscapeType type)

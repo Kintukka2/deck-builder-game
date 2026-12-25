@@ -85,6 +85,7 @@ public static class NationCheck
 			report.AppendLine("Nations_Test_Deck: " + testDeck.CardCount() + " cards, lanes " + testDeck.GetLandscape(0) + "/" + testDeck.GetLandscape(1) + "/" + testDeck.GetLandscape(2) + "/" + testDeck.GetLandscape(3));
 			if (testDeck.CardCount() != 12) { bad++; report.AppendLine("expected 12 cards in the test deck"); }
 		}
+		bad += CheckTraits(report);
 		if ((int)Faction.Universal != (int)LandscapeType.None)
 		{
 			report.AppendLine("Universal and None no longer line up");
@@ -96,5 +97,91 @@ public static class NationCheck
 		Directory.CreateDirectory(logs);
 		File.WriteAllText(Path.Combine(logs, "nationcheck.txt"), report.ToString());
 		EditorApplication.Exit(bad == 0 ? 0 : 1);
+	}
+
+	private static CreatureScript Put(PlayerType side, int lane, Faction nation, int atk, int def)
+	{
+		GameState game = GameState.Instance;
+		var card = new CreatureCard { ID = "check", Name = "check", Faction = nation, BaseATK = atk, BaseDEF = def, Type = CardType.Creature };
+		var c = new CreatureScript { Data = new CardItem(card), Owner = side, GameInstance = game, CurrentLane = game.GetLane(side, lane) };
+		c.CurrentLane.Scripts[0] = c;
+		return c;
+	}
+
+	// Plays each trait's rule on a bare board and compares it with the rule on the card.
+	private static int CheckTraits(System.Text.StringBuilder report)
+	{
+		int bad = 0;
+		Action<string, int, int> same = (what, got, want) =>
+		{
+			report.AppendLine((got == want ? "OK " : "WRONG ") + what + ": " + got + (got == want ? "" : ", expected " + want));
+			if (got != want) bad++;
+		};
+		GameState game = GameState.Instance;
+		PlayerType me = PlayerType.User, foe = PlayerType.Opponent;
+		Func<Faction, int, CreatureScript> dummy = (n, def) => Put(foe, 3, n, 0, def);
+
+		var c = Put(me, 0, Faction.Emerald, 10, 10);
+		same("Ambush first attack", NationTraits.AttackDamage(c, dummy(Faction.Universal, 99)), 15);
+		same("Ambush second attack", NationTraits.AttackDamage(c, dummy(Faction.Universal, 99)), 10);
+		c = Put(me, 0, Faction.Frostfang, 10, 10);
+		same("Blood Rage at full health", NationTraits.AttackDamage(c, null), 10);
+		c.Damage = 5;
+		same("Blood Rage at half health", NationTraits.AttackDamage(c, null), 10);
+		c.Damage = 6;
+		same("Blood Rage below half", NationTraits.AttackDamage(c, null), 15);
+
+		var mid = Put(me, 1, Faction.Plains, 1, 50);
+		Put(me, 0, Faction.Plains, 1, 50);
+		Put(me, 2, Faction.Plains, 1, 50);
+		mid.TakeDamage(null, 5);
+		same("Shield Wall with two allies takes", mid.DamageLastTurn, 3);
+		mid.TakeDamage(null, 2);
+		same("Shield Wall never below", mid.DamageLastTurn, 1);
+		Put(me, 0, Faction.Corn, 1, 50);
+		mid.TakeDamage(null, 5);
+		same("Shield Wall with one ally takes", mid.DamageLastTurn, 4);
+
+		c = Put(me, 0, Faction.Swamp, 1, 8);
+		c.TakeDamage(null, 100);
+		same("Undying first death leaves", c.Health, 1);
+		c.TakeDamage(null, 100);
+		same("Undying second death leaves", c.Health, 0);
+
+		for (int i = 0; i < 4; i++) game.GetLane(me, i).Scripts[0] = null;
+		typeof(DebugFlagsScript).GetField("g_debugFlagsScript", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+			.SetValue(null, new GameObject("flags").AddComponent<DebugFlagsScript>());
+		game.SetMagicPoints(me, 3);
+		Put(me, 0, Faction.Sand, 1, 5);
+		NationTraits.StartTurn(game, me);
+		same("Caravan with one Ivory, magic", game.GetMagicPoints(me), 3);
+		Put(me, 1, Faction.Sand, 1, 5);
+		NationTraits.StartTurn(game, me);
+		same("Caravan with two Ivory, magic", game.GetMagicPoints(me), 4);
+
+		CardForm jade = CardDataManager.Instance.GetCard("Creature_Cornball");
+		same("Discipline: Cornball's floop, 2 on the original card", jade.FloopCost, 1);
+
+		int strong = 0;
+		foreach (LandscapeType a in NationExtensions.Nations)
+		{
+			int beats = 0, beatenBy = 0;
+			foreach (LandscapeType b in NationExtensions.Nations)
+			{
+				bool ab = RPSMatrix.Instance.Factors[(int)a, (int)b] > 0, ba = RPSMatrix.Instance.Factors[(int)b, (int)a] > 0;
+				if (ab) beats++;
+				if (ba) beatenBy++;
+				if (ab && ba) { bad++; report.AppendLine("WRONG " + a + " and " + b + " are strong against each other"); }
+			}
+			if (beats != 2 || beatenBy != 2) { bad++; report.AppendLine("WRONG " + a + " beats " + beats + ", beaten by " + beatenBy); }
+			strong += beats;
+		}
+		same("matchups in the table", strong, 16);
+		c = Put(me, 0, Faction.Plains, 10, 10);
+		same("Iron hits Frostfang", NationTraits.AttackDamage(c, dummy(Faction.Frostfang, 99)), 13);
+		same("Iron hits Pale", NationTraits.AttackDamage(c, dummy(Faction.Swamp, 99)), 10);
+		c = Put(me, 0, Faction.Plains, 1, 10);
+		same("Weak attack still gets a bonus", NationTraits.AttackDamage(c, dummy(Faction.Frostfang, 99)), 2);
+		return bad;
 	}
 }
