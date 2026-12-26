@@ -288,6 +288,8 @@ Ronin Duelist and Powder Master take a stance that lasts until their owner's nex
 
 #### Jade Dynasty
 
+Floop costs before Discipline, which takes 1 off.
+
 | Card | Cost | Attack/Defense | Floop | Replaces |
 |---|---|---|---|---|
 | Rice Field Guard | 1 | 3/5 | (2) Gain +1 Attack. | BurningBush, Cornball |

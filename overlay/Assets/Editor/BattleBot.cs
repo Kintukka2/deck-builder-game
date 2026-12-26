@@ -137,29 +137,52 @@ public static class BattleBot
 
 	private static void Wait(double seconds) { stepAt = EditorApplication.timeSinceStartup + seconds; }
 
+	// BOT_ZOOM=all puts each of the player's cards in the hand by itself and takes a picture of it.
+	private static bool ZoomAll(BattlePhase phase)
+	{
+		if (Env("BOT_ZOOM", "") != "all" || phase != BattlePhase.P1Setup) return false;
+		string[] ids = Env("BOT_PLAYER_CARDS", "").Split(',');
+		if (zoomStep == ids.Length * 3) { Finish("every card pictured"); return true; }
+		if (zoomStep % 3 == 0)
+		{
+			foreach (CardItem old in GameState.Instance.GetHand(PlayerType.User).ToArray()) GameState.Instance.RemoveCardFromHand(PlayerType.User, old);
+			GameState.Instance.PlaceCardInHand(PlayerType.User, new CardItem(CardDataManager.Instance.GetCard(ids[zoomStep / 3])));
+			zoomStep++;
+			Wait(0.4);
+			return true;
+		}
+		CWTBTapToBringForward card = UnityEngine.Object.FindObjectsByType<CWTBTapToBringForward>(FindObjectsSortMode.None).FirstOrDefault(c => c.card != null && c.card.Form.ID == ids[zoomStep / 3]);
+		if (card == null) { Finish("not in hand: " + ids[zoomStep / 3]); return true; }
+		if (zoomStep % 3 == 1) card.PlayZoomTween(true);
+		else
+		{
+			// The panel fills itself in when it opens, so it has to be closed before the next card.
+			GameObject panel = PanelManagerBattle.GetInstance().zoomCard;
+			if (!panel.GetComponentsInChildren<UILabel>().Any(l => l.text.Contains(card.card.Form.Name))) { Finish("the enlarged card is not " + card.card.Form.Name); return true; }
+			Shot("card-" + card.card.Form.Name);
+			card.PlayZoomTween(false);
+			panel.SetActive(false);
+		}
+		Wait(zoomStep % 3 == 1 ? 0.8 : 0.4);
+		zoomStep++;
+		return true;
+	}
+
 	// Pictures of the enlarged card in hand and its notes.
 	private static bool ZoomStep(BattlePhase phase)
 	{
 		if (zoomStep > 2 || phase != BattlePhase.P1Setup) return false;
-		// BOT_ZOOM=all takes one picture of each different card in hand.
-		bool all = Env("BOT_ZOOM", "") == "all";
-		CWTBTapToBringForward card = UnityEngine.Object.FindObjectsByType<CWTBTapToBringForward>(FindObjectsSortMode.None).Where(c => c.card != null && !(all && zoomed.Contains(c.card.Form.ID))).OrderByDescending(c => c.card.Form.ID == Env("BOT_ZOOM", "")).ThenByDescending(c => CardText.Notes(c.card).Length).FirstOrDefault();
-		if (card == null) { if (all && zoomed.Count > 0) Finish("every card in hand pictured"); return false; }
+		CWTBTapToBringForward card = UnityEngine.Object.FindObjectsByType<CWTBTapToBringForward>(FindObjectsSortMode.None).Where(c => c.card != null).OrderByDescending(c => c.card.Form.ID == Env("BOT_ZOOM", "")).ThenByDescending(c => CardText.Notes(c.card).Length).FirstOrDefault();
+		if (card == null) return false;
 		if (zoomStep == 0) card.PlayZoomTween(true);
 		if (zoomStep == 1) { Shot("card-" + card.card.Form.Name); card.PlayZoomTween(false); }
 		if (zoomStep == 2) Check(GameObject.Find("Notes") == null, "the card's notes go when it is put back");
-		if (zoomStep == 1 && all)
-		{
-			zoomed.Add(card.card.Form.ID);
-			zoomStep = -1;
-		}
 		zoomStep++;
 		Wait(1.5);
 		return true;
 	}
 
 	private static int zoomStep;
-	private static readonly HashSet<string> zoomed = new HashSet<string>();
 
 	// Taps an enemy creature, as a player does to read its card.
 	private static bool TapStep(BattlePhase phase)
@@ -224,7 +247,7 @@ public static class BattleBot
 		if (magic > 0 && GameState.Instance.CurrentMagicPoints < magic) GameState.Instance.CurrentMagicPoints = magic;
 		if (PickDiscard()) return;
 		if (flooping) { ContinueFloop(phase); return; }
-		if (ZoomStep(phase) || TapStep(phase)) return;
+		if (ZoomAll(phase) || ZoomStep(phase) || TapStep(phase)) return;
 		if (phase == BattlePhase.P1Setup) PlayerTurn(phaseMgr);
 		else if (phase == BattlePhase.LootAfterP1Battle || phase == BattlePhase.LootAfterP2Battle) OpenChest();
 		else if (phase == BattlePhase.OutOfCards) Finish("player ran out of cards");
@@ -847,7 +870,7 @@ public static class BattleBot
 	// Batch mode has no Game window, so draw every active camera into a texture in depth order.
 	private static void Shot(string name)
 	{
-		if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null || shots >= (runNation.Length > 0 ? 60 : 30)) return;
+		if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null || shots >= (runNation.Length > 0 || Env("BOT_ZOOM", "") == "all" ? 60 : 30)) return;
 		var rt = new RenderTexture(1280, 720, 24);
 		foreach (Camera cam in Camera.allCameras.Where(c => c.targetTexture == null).OrderBy(c => c.depth))
 		{
