@@ -26,7 +26,7 @@ creature() {
 NATION=Universal
 creature HiredBlade         "Hired Blade"          foot  1  4  2 1 DamageOpponent "" 2 "" Ninja \
   "Deal &lt;val1&gt; Damage to creature in opposing lane." \
-  "He charges by the stab."
+  "&quot;Half now, and half when it is done.&quot; - Hired Blade"
 creature CampCook           "Camp Cook"            foot  1  1  5 1 HealAdjacent "" 2 "" Pig \
   "Heal adjacent creatures &lt;val1&gt; points." \
   "&quot;It was a very old triceratops, so chew.&quot; - Camp Cook, at breakfast"
@@ -35,28 +35,28 @@ creature SmoothTalker       "Smooth Talker"        foot  1  2  4 2 BlockFloop ""
   "He sold a general his own tent."
 creature OldCampaigner      "Old Campaigner"       foot  2  5  8 1 ATKPerNation ATKBonus 1 "" ChadBear \
   "Gain +&lt;val1&gt; Attack for each different nation among your creatures." \
-  "He has been in every army. He still has all the hats."
+  "He has fought for all eight nations and has friends buried in each of them."
 creature BountyHunter       "Bounty Hunter"        foot  2  6  7 2 Bounty DamageOpponent 3 2 WhiteNinja \
   "Deal &lt;val1&gt; Damage to creature in opposing lane. If that destroys it, gain &lt;val2&gt; Magic Points this turn." \
-  "&quot;Dead or alive&quot; makes her job much easier."
+  "&quot;Alive pays more. Dead is less trouble.&quot; - Bounty Hunter"
 creature FieldBarber        "Field Barber"         foot  2  2 11 1 HealTarget "" 4 "" PeachDjini \
   "Heal one of your creatures &lt;val1&gt; points." \
-  "He cuts hair and sews up wounds. Tell him which one you came for."
+  "He learned to sew on uniforms, and now he sews up the men inside them."
 creature EggSmuggler        "Egg Smuggler"         foot  3  5 15 3 HatchMount HealTarget "" "" FutureScholar \
   "An adjacent creature becomes Mounted." \
   "&quot;It&apos;s a melon.&quot; - Egg Smuggler, as the melon starts to hatch"
 creature RaptorOutrider     "Raptor Outrider"      mounted 3  9 11 2 DamageTarget "" 4 "" FuriousChick \
   "Deal &lt;val1&gt; Damage to any opposing creature." \
-  "Her price includes meals. Nobody asked what the raptor eats."
+  "She rides a day ahead of the army and sleeps in the saddle."
 creature Turncoat           "Turncoat"             foot  4  9 17 3 SwapATK SwapATKDEFOpponent "" "" Phyllis \
   "Swap Attack with creature in opposing lane." \
-  "He wears both uniforms and takes one off when he knows who is winning."
+  "&quot;I was always on your side.&quot; - Turncoat, to both sides"
 creature SiegeCrew          "Siege Crew"           mounted 4 12 14 3 DamageOpponentAdjacents "" 4 "" Rocktopus \
   "Deal &lt;val1&gt; Damage to creature in opposing lane and its adjacent creatures." \
-  "You pay for every wall they knock down. Please point at the right wall."
+  "They can bring down a wall in an afternoon, and they are paid by the stone."
 creature FreeCompanyCaptain "Free Company Captain" foot  5 11 25 4 BonusPerNation ATKBonusAll 1 "" TheMariachi \
   "Your creatures gain +&lt;val1&gt; Attack and +&lt;val1&gt; Defense for each different nation among them." \
-  "Her soldiers come from eight countries and agree on one thing: payday."
+  "Her soldiers come from eight nations, and they would follow her into any of them."
 creature UnpaidTyrannosaur  "Unpaid Tyrannosaur"   mounted 5 18 17 1 SpendMagicDamage DamageOpponent 2 "" TheDrooler \
   "Spend all your Magic Points. Deal &lt;val1&gt; Damage to creature in opposing lane for each." \
   "We sent a man to explain why its pay is late. Send another man."

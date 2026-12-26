@@ -21,13 +21,13 @@ building() {
 NATION=Universal
 building Palisade "Palisade" 1 LaneBonus "" 6 BlueCastle \
   "Creature in this lane gains +&lt;val2&gt; Defense." \
-  "It kept the raptors out for a month. Then one of them tried the door."
+  "It took one night to build and has kept the raptors out for a month."
 building Smithy "Smithy" 1 LaneBonus 3 "" SchoolHouse \
   "Creature in this lane gains +&lt;val1&gt; Attack." \
-  "Horseshoes cost a penny. Triceratops shoes cost a blacksmith."
+  "The fire has not gone out since the war began."
 building Barracks "Barracks" 1 LaneBonus 2 3 SandCastle \
   "Creature in this lane gains +&lt;val1&gt; Attack and +&lt;val2&gt; Defense." \
-  "There are forty beds. The ankylosaur sleeps in thirty of them."
+  "The beds are hard, the soup is thin, and everyone here would fight for you."
 building FieldHospital "Field Hospital" 1 HealLane 4 "" NicelandsTower \
   "Creature in this lane heals &lt;val1&gt; Damage at the start of your turn." \
   "&quot;Bitten or stepped on?&quot; - the first question at the door"
@@ -39,28 +39,28 @@ building CastleMoat "Castle Moat" 1 CastleMoat 3 "" ShadowPyramid \
   "We put a crocodile in the moat. Something ate the crocodile."
 building TrainingYard "Training Yard" 1 TrainingYard 1 "" StoneHenge \
   "Floop ability of creature in this lane costs &lt;val1&gt; less Magic Point." \
-  "The raptors love training. They get a new straw man to eat every day."
+  "The recruits start before sunrise, and so do the dinosaurs."
 building RansomOffice "Ransom Office" 1 RansomOffice "" "" Tomb \
   "When your creature in this lane is destroyed, return it to your hand and discard this Building." \
-  "Pay up and you get your knight back. The dinosaur costs extra."
+  "&quot;Your knight is alive and well. Let us talk about the price.&quot; - ransom letter"
 building RoyalStables "Royal Stables" 2 MountedBonusOnPlay 3 4 ComfyCave \
   "When you play a Mounted creature in this lane, it gains +&lt;val1&gt; Attack and +&lt;val2&gt; Defense." \
-  "The king&apos;s horse lives next to a carnotaurus and has not slept since spring."
+  "The doors were made twice as tall when the king stopped riding horses."
 building BeaconTower "Beacon Tower" 2 AvengeLane 3 "" ObeliskOfVengeance \
   "When your creature in this lane is destroyed, adjacent creatures gain +&lt;val1&gt; Attack." \
-  "Light it when you need help. Do not light it because you are cold."
+  "When this fire is lit, every town that can see it sends help."
 building MercenaryCamp "Mercenary Camp" 2 NationBonusOnPlay 2 "" ElfTeepee \
   "When you play a creature in this lane, it gains +&lt;val1&gt; Attack and +&lt;val1&gt; Defense for each nation among your creatures." \
-  "Eight nations, one cooking pot and a lot of shouting."
+  "Soldiers from eight nations sit around one fire, and tonight nobody talks about the war."
 building TaxOffice "Tax Office" 3 MagicOnTurn 1 "" SiloOfTruth \
   "Gain &lt;val1&gt; Magic Point at the start of your turn." \
   "We tax your sword, your horse and your hat. Sign here."
 building GreatInfirmary "Great Infirmary" 3 HealAllOnTurn 3 "" RedParthenon \
   "All your creatures heal &lt;val1&gt; Damage at the start of your turn." \
-  "Soldiers lie on the left. Raptors lie on the right. The raptors stare."
+  "There is a bed here for anyone who can reach the door."
 building Colosseum "Colosseum" 4 Colosseum "" "" RedDome \
   "Attacks of creatures in this lane and opposing lane deal double Damage." \
-  "The front row is cheap for a reason."
+  "The crowd goes quiet when the second gate opens."
 
 NATION=Plains
 building GuardPost "Guard Post" 1 NeighborBonus 2 "" SpiritTower \
@@ -68,26 +68,26 @@ building GuardPost "Guard Post" 1 NeighborBonus 2 "" SpiritTower \
   "&quot;Quiet night. Something ate the ladder.&quot; - Iron Dominion guard log"
 building Gatehouse "Gatehouse" 2 Gatehouse "" "" RedCastle \
   "Creature in this lane counts twice for Shield Wall." \
-  "One guard stands here. He shouts loud enough for two."
+  "No enemy has ever walked through this gate."
 building SiegeWorkshop "Siege Workshop" 3 DamageOnTurn 3 "" SchoolHouse \
   "Deal &lt;val1&gt; Damage to creature in opposing lane at the start of your turn." \
   "&quot;Please stop testing it on the kitchen.&quot; - note on the workshop door"
 building GreatKeep "The Great Keep" 4 SideBonus 5 "" BlueCastle \
   "All your creatures gain +&lt;val1&gt; Defense." \
-  "They have been attacking it for years. We wave to them in the morning."
+  "It has been attacked eleven times and still has its first doors."
 
 NATION=Emerald
 building HuntersBlind "Hunter&apos;s Blind" 2 HuntersBlind "" "" CaveOfSolitude \
-  "Each attack of creature in this lane counts as its first." \
-  "It looks like a bush. The bush has nine archers in it."
+  "Ambush works on every attack of creature in this lane." \
+  "The hunters can wait in here for days without making a sound."
 building PoisonGarden "Poison Garden" 3 PoisonOnTurn 3 "" ComfyCave \
   "Creature in opposing lane gets POISON &lt;val1&gt; at the start of your turn." \
-  "Do not eat, touch or smell anything. Enjoy your visit."
+  "The flowers are beautiful, and the gardeners wear gloves."
 
 NATION=Sand
 building Caravanserai "Caravanserai" 2 Caravanserai 1 "" SandCastle \
   "Your Caravan gives &lt;val1&gt; more Magic Point each turn." \
-  "A bed costs two coins. A bed far away from the dinosaurs costs nine."
+  "Every traveler gets a bed, a meal and the latest news from the road."
 building GrandBazaar "Grand Bazaar" 3 DrawOnTurn 1 "" SandPyramid \
   "Draw &lt;val1&gt; card at the start of your turn." \
   "He came to buy a lamp and went home with a stegosaurus."
@@ -95,21 +95,21 @@ building GrandBazaar "Grand Bazaar" 3 DrawOnTurn 1 "" SandPyramid \
 NATION=Swamp
 building TidyGraveyard "Tidy Graveyard" 1 DEFPerFallen 1 "" Tomb \
   "Creature in this lane gains +&lt;val1&gt; Defense for each creature in your Discard Pile." \
-  "The dead keep it clean themselves. They have plenty of time."
+  "Someone sweeps the paths every night, and nobody has ever seen who."
 building OpenCrypt "Open Crypt" 2 ReturnOtherOnDeath "" "" GhostCastle \
-  "When your creature in this lane is destroyed, another random one returns from your Discard Pile to your hand." \
-  "Please knock first. They may be getting dressed."
+  "When your creature in this lane is destroyed, return another random one from your Discard Pile to your hand." \
+  "The door was locked from the outside. It was opened from the inside."
 building RoyalTomb "Royal Tomb" 4 RaiseOnTurn "" "" ShadowPyramid \
-  "If this lane is empty, put a random creature from your Discard Pile into it with 1 Defense each turn." \
+  "Each turn, if this lane is empty, put a random creature from your Discard Pile into it with 1 Defense." \
   "Eleven kings are buried here, and all of them still want to be in charge."
 
 NATION=Frostfang
 building FightingPit "Fighting Pit" 1 FightOnPlay 2 3 StoneHenge \
   "When you play a creature in this lane, deal &lt;val1&gt; Damage to it. It gains +&lt;val2&gt; Attack." \
-  "The only rule is no biting. The dinosaurs cannot read."
+  "Those who climb out of the pit are never afraid again."
 building MeadHall "Mead Hall" 2 MeadHall 3 "" CandyIgloo \
   "Creature in this lane takes &lt;val1&gt; less Damage while damaged." \
-  "Everyone here once killed a mammoth. The mammoth gets bigger with every drink."
+  "There is always a fire burning and always a seat for the wounded."
 
 NATION=Sapphire
 building FishMarket "Fish Market" 1 MagicOnVictory 2 "" PuffyCastle \
@@ -120,26 +120,26 @@ building SmugglersCove "Smuggler&apos;s Cove" 2 SmugglersCove "" "" CaveOfSolitu
   "If the guards ask, this is a bakery."
 building CannonFort "Cannon Fort" 3 DamagePerCardOnTurn 1 "" NicelandsTower \
   "Deal &lt;val1&gt; Damage to creature in opposing lane for each card in your hand at the start of your turn." \
-  "They fire whatever they have. Yesterday it was soup."
+  "No ship enters the bay unless the fort allows it."
 
 NATION=Corn
 building MountainDojo "Mountain Dojo" 2 FloopAgain "" "" Pyramidia \
   "Creature in this lane can use its Floop ability twice each turn." \
-  "Do it once to learn it. Do it twice because the master was not looking."
+  "&quot;You did it well. Now do it again.&quot; - master of the Mountain Dojo"
 building HallOfMasters "Hall of Masters" 3 BonusOnAnyFloop 1 "" SunPyramid \
   "Creature in this lane gains +&lt;val1&gt; Attack and +&lt;val1&gt; Defense each time one of your creatures uses a Floop ability." \
-  "Forty masters bowed to each other at the door. Nobody has gone in yet."
+  "Every master&apos;s sword hangs on this wall, and no student may touch them."
 building ThousandSteps "Palace of a Thousand Steps" 4 SidePalace 1 "" RedParthenon \
   "Floop abilities of all your creatures cost &lt;val1&gt; less Magic Point." \
-  "The guards will not chase you. They know how many steps there are."
+  "By the time you reach the top, you have forgotten why you were angry."
 
 NATION=Cotton
 building KiteTower "Kite Tower" 1 DrawOnPlay "" "" Windmill_Ghost \
   "When you play a creature in this lane, draw 1 card." \
-  "From up here you can see what the enemy is having for lunch."
+  "On a clear day the watchers can see the enemy light their campfires."
 building LaunchTower "Launch Tower" 2 LaunchTower 2 "" SiloOfTruth \
   "Bombing Run of creature in this lane deals &lt;val1&gt; more Damage." \
-  "The pteranodon jumps first. You do not get a vote."
+  "The pteranodon steps off the edge, and for a moment nothing holds you up."
 building BombFactory "Bomb Factory" 3 HeroDamageOnTurn 2 "" Autoplucker \
   "Deal &lt;val1&gt; Damage to the opposing Hero at the start of your turn." \
   "No smoking. No candles. No running. No sneezing."

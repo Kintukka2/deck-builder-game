@@ -10,7 +10,7 @@ public static class CardText
 	private const string GEAR = "Worn by one of your creatures. Returns to your hand when that creature is destroyed.";
 	private const string MOUNT = "Played on one of your creatures. When the mount is destroyed, its rider fights on with a third of its Attack and Defense.";
 	private const string MOUNTED = "A creature with a mount. When the mount is destroyed, its rider fights on with a third of its Attack and Defense.";
-	private const string POISON = "Poisoned creatures take this much Damage each turn. It then drops by 1.";
+	private const string POISON = "Poisoned creatures take this much Damage each turn, and then the Poison drops by 1.";
 
 	// "AMBUSH, MOUNTED": the line under a creature's Floop.
 	public static string Keywords(CardForm card)

@@ -143,7 +143,7 @@ public static class RunRules
 		run.Visited.Add(index);
 		if (run.Here.Stop == RunStop.Armory)
 		{
-			run.Offers.Add(OfferOf(run, "The armory: take one", AllGear(), 4));
+			run.Offers.Add(OfferOf(run, "The armory: choose a piece of gear", AllGear(), 4));
 		}
 		else if (run.Here.Stop == RunStop.Stable)
 		{
@@ -172,7 +172,7 @@ public static class RunRules
 		if (node.Stop == RunStop.Elite)
 		{
 			// Two pieces of gear and a mount.
-			RunOffer spoils = OfferOf(run, "Spoils of an elite: take one", AllGear(), 4);
+			RunOffer spoils = OfferOf(run, "Elite defeated! Choose gear or a mount", AllGear(), 4);
 			spoils.Cards[CHOICES - 1] = Pick(AllMounts(), RandomFor(run, node, 5)).ID;
 			run.Offers.Add(spoils);
 		}
