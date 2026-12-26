@@ -95,6 +95,7 @@ public static class NationCheck
 		bad += CheckSteeds(report);
 		bad += CheckForecast(report);
 		bad += CheckIron(report);
+		bad += CheckNations(report);
 		bad += CheckSwap(report);
 		bad += CheckGear(report);
 		bad += CheckExpedition(report);
@@ -307,8 +308,9 @@ public static class NationCheck
 	private static CreatureScript Play(string id, PlayerType side, int lane)
 	{
 		GameState game = GameState.Instance;
-		var c = (CreatureScript)CardDataManager.Instance.GetCard("Creature_NC3_" + id, false).InstanceScript();
-		c.Data = new CardItem(CardDataManager.Instance.GetCard("Creature_NC3_" + id, false));
+		CardForm form = CardDataManager.Instance.GetCard("Creature_NC3_" + id, false) ?? CardDataManager.Instance.GetCard("Creature_NC4_" + id, false);
+		var c = (CreatureScript)form.InstanceScript();
+		c.Data = new CardItem(form);
 		c.Owner = side; c.GameInstance = game; c.CurrentLane = game.GetLane(side, lane);
 		return (CreatureScript)(c.CurrentLane.Scripts[0] = c);
 	}
@@ -403,14 +405,358 @@ public static class NationCheck
 		return bad;
 	}
 
-	// The original Iron creatures are gone and everything that named them now finds a new card.
+	// The new effects of the other seven nations: what they do, when they end, and that the AI wants them when they help.
+	private static int CheckNations(StringBuilder report)
+	{
+		int bad = 0;
+		Action<string, bool> check = (what, ok) => { report.AppendLine((ok ? "OK " : "WRONG ") + what); if (!ok) bad++; };
+		GameState game = GameState.Instance;
+		PlayerType ai = PlayerType.Opponent, me = PlayerType.User;
+		var stage = new GameObject("stage");
+		CWFloopActionManager effects = Stage<CWFloopActionManager>(stage);
+		Stage<CWOpponentActionSequencer>(stage);
+		CreatureManagerScript models = game.CreatureManager;
+		game.CreatureManager = game.CreatureManager ?? stage.AddComponent<CreatureManagerScript>();
+		CardItem body = new CardItem(CardDataManager.Instance.GetCard("Creature_NC4_BonePicker", false));
+		LandscapeType[] before = Enumerable.Range(0, 4).Select(i => game.GetLane(ai, i).Type).ToArray();
+		Action clear = () =>
+		{
+			for (int i = 0; i < 4; i++) { game.GetLane(ai, i).Scripts[0] = null; game.GetLane(me, i).Scripts[0] = null; }
+			foreach (PlayerType side in new[] { ai, me })
+			{
+				NationTraits.StartTurn(game, side);
+				game.UndyingUsed[(int)side] = false;
+				game.GetHand(side).Clear();
+				game.GetDiscardPile(side).Clear();
+				game.SetMagicPoints(side, 6);
+			}
+			game.SetHealth(25, 25);
+		};
+		// Pays for the Floop and uses it, as the game does. Hero damage goes on to the hero's health bar, which is not here.
+		Action<CreatureScript> use = c =>
+		{
+			game.AddMagicPoints(c.Owner, -c.DetermineFloopCost(), false);
+			CWFloopActionManager.Instant = true;
+			try { c.Floop(); } catch (NullReferenceException e) { if (!e.StackTrace.Contains("DealDamage")) throw; }
+			CWFloopActionManager.Instant = false;
+		};
+		Func<string> board = () => string.Join(" ", new[] { ai, me }.SelectMany(side => Enumerable.Range(0, 4).Select(i => game.GetCreature(side, i)))
+			.Select(c => c == null ? "-" : c.ATK + "/" + c.Health + c.HasAttacked + c.Flooped + c.Mourning + c.Evading + c.Braced + c.CantAttack).ToArray())
+			+ game.GetMagicPoints(ai) + game.GetHand(ai).Count + game.GetHand(me).Count + game.GetDiscardPile(ai).Count + game.DoubleBombs[(int)ai] + game.UndyingUsed[(int)ai];
+		Action<string, CreatureScript> wanted = (what, c) =>
+		{
+			string was = board();
+			int now = BoardForecast.Score(game, c.Owner), then = c.CanFloop() ? c.EvaluateAbility() : int.MinValue;
+			check("AI wants " + what + " (" + now + " -> " + then + "), and asking changes nothing", c.CanFloop() && then > now && board() == was);
+		};
+
+		// Pale Covenant.
+		clear();
+		CreatureScript one = Play("GraveKnight", ai, 1), two, foe;
+		check("Grave Knight needs a grave", !one.CanFloop());
+		for (int i = 0; i < 4; i++) game.DiscardCard(ai, body);
+		game.DiscardCard(ai, GearItem("WarBanner"));
+		wanted("Grave Knight's Attack", one);
+		use(one);
+		check("... +1 for each of 4 creatures, not for gear: " + one.ATK, one.ATK == 10);
+
+		clear();
+		one = Play("Mourner", ai, 1);
+		check("Mourner needs somebody to mourn", !one.CanFloop());
+		two = Put(ai, 0, Faction.Corn, 3, 4);
+		foe = Put(me, 3, Faction.Universal, 9, 60);
+		wanted("Mourner to mourn", one);
+		Formation.Bury(game, two);
+		check("Without the Floop the card is discarded", game.GetDiscardPile(ai).Count == 1 && game.GetHand(ai).Count == 0);
+		use(one);
+		NationTraits.StartTurn(game, me);
+		Formation.Bury(game, two);
+		check("With it the card goes to hand", game.GetDiscardPile(ai).Count == 1 && game.GetHand(ai).Count == 1);
+		Formation.Bury(game, Put(ai, 3, Faction.Corn, 1, 1));
+		check("... but not from two lanes away", game.GetDiscardPile(ai).Count == 2 && game.GetHand(ai).Count == 1);
+		NationTraits.StartTurn(game, ai);
+		check("Mourning ends when its owner's turn starts", !one.Mourning);
+
+		clear();
+		one = Play("CorpseStitcher", ai, 1);
+		check("Corpse Stitcher needs a neighbor", !one.CanFloop());
+		two = Put(ai, 2, Faction.Corn, 7, 20);
+		two.Damage = 9;
+		foe = Put(ai, 0, Faction.Corn, 7, 20);
+		int asked = one.EvaluateAbility() - BoardForecast.Score(game, ai);
+		two.Damage = 19;
+		int badly = one.EvaluateAbility() - BoardForecast.Score(game, ai);
+		check("AI would rather stitch a badly wounded neighbor (" + asked + " -> " + badly + ")", badly > asked && game.GetCreature(ai, 2) == two && one.ATK == 6);
+		two.Damage = 9;
+		foe.CurrentLane.Scripts[0] = null;
+		use(one);
+		check("... half of 7 Attack and of the 11 Defense left: " + one.ATK + "/" + one.DEF, one.ATK == 9 && one.DEF == 23 && game.GetCreature(ai, 2) == null && game.GetDiscardPile(ai).Count == 1);
+
+		clear();
+		one = Play("LichAbbot", ai, 1);
+		check("Lich Abbot waits until Undying is used", !one.CanFloop());
+		game.UndyingUsed[(int)ai] = true;
+		Put(ai, 0, Faction.Swamp, 9, 4);
+		Put(me, 3, Faction.Universal, 9, 30);
+		wanted("Undying again", one);
+		use(one);
+		check("... and gets it for its own side", !game.UndyingUsed[(int)ai]);
+
+		clear();
+		one = Play("ThePaleKing", ai, 1);
+		for (int i = 0; i < 4; i++) game.GetLane(ai, i).Type = LandscapeType.Swamp;
+		check("The Pale King needs a grave", !one.CanFloop());
+		CardItem tyrant = new CardItem(CardDataManager.Instance.GetCard("Creature_NC4_BoneTyrant", false));
+		game.DiscardCard(ai, tyrant);
+		game.DiscardCard(ai, new CardItem(CardDataManager.Instance.GetCard("Creature_NC4_CalmMonk", false)));
+		wanted("the Pale King's guest", one);
+		use(one);
+		two = game.GetCreature(ai, 0) ?? game.GetCreature(ai, 2);
+		check("... Bone Tyrant stands next to him with 1 Defense; the Jade monk can't stand in a Pale lane",
+			two != null && two.Data == tyrant && two.Health == 1 && two.ATK == 22 && game.GetDiscardPile(ai).Count == 1 && game.GetCreature(ai, 3) == null);
+		Put(ai, 0, Faction.Corn, 1, 1); Put(ai, 2, Faction.Corn, 1, 1);
+		game.DiscardCard(ai, tyrant);
+		check("No room, no guest", !one.CanFloop());
+
+		// Ivory Sultanate.
+		clear();
+		one = Play("WaterCarrier", ai, 1);
+		Put(ai, 0, Faction.Sand, 1, 5); Put(ai, 2, Faction.Sand, 1, 5); Put(ai, 3, Faction.Corn, 1, 5);
+		wanted("water for three", one);
+		use(one);
+		var bonus = (int[])typeof(GameState).GetField("BonusPoints", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public).GetValue(game);
+		check("... 3 Magic Points next turn: " + bonus[(int)ai], bonus[(int)ai] == 3);
+		bonus[(int)ai] = 0;
+
+		clear();
+		one = Play("TollCollector", ai, 1);
+		check("Toll Collector: AI sees it as an even trade", one.CanFloop() && one.EvaluateAbility() == BoardForecast.Score(game, ai));
+		use(one);
+		check("... 1 from them, 1 for us", game.GetMagicPoints(me) == 5 && bonus[(int)ai] == 1);
+		bonus[(int)ai] = 0;
+		game.SetMagicPoints(me, 0);
+		check("Nothing to take from the poor", !one.CanFloop());
+
+		clear();
+		one = Play("HowdahArchers", ai, 1);
+		Put(ai, 0, Faction.Sand, 1, 5);
+		foe = Put(me, 0, Faction.Universal, 1, 20); two = Put(me, 3, Faction.Universal, 1, 20);
+		wanted("a volley", one);
+		use(one);
+		check("... 2 archers' worth to each", foe.Damage == 2 && two.Damage == 2);
+
+		clear();
+		one = Play("CaravanMaster", ai, 1);
+		wanted("Caravan Master to spend", one);
+		use(one);
+		check("... 5 left after the Floop: " + one.ATK + "/" + one.DEF, one.ATK == 12 && one.DEF == 30 && game.GetMagicPoints(ai) == 0 && !one.CanFloop());
+
+		clear();
+		one = Play("TheGoldenSultan", ai, 1);
+		two = Put(ai, 3, Faction.Sand, 2, 5);
+		foe = Put(ai, 0, Faction.Corn, 2, 5);
+		game.SetMagicPoints(ai, 4);
+		check("The Golden Sultan with 1 left gives nothing", !one.CanFloop());
+		game.SetMagicPoints(ai, 8);
+		wanted("the Sultan's gift", one);
+		use(one);
+		check("... 5 left are worth +2/+2, for Ivory only", two.ATK == 4 && two.DEF == 7 && one.ATK == 14 && foe.ATK == 2 && game.GetMagicPoints(ai) == 5);
+
+		// Skybound Order.
+		clear();
+		one = Play("BombApprentice", ai, 1);
+		Put(ai, 0, Faction.Cotton, 1, 5); Put(ai, 2, Faction.Cotton, 1, 5);
+		wanted("bombs on the hero", one);
+		use(one);
+		check("... 3 for three Skybound: " + game.GetHealth(me), game.GetHealth(me) == 22);
+
+		clear();
+		one = Play("SmokeFlier", ai, 1);
+		foe = Put(me, 2, Faction.Universal, 9, 60);
+		wanted("Smoke Flier to evade", one);
+		use(one);
+		int expected = BoardForecast.Hit(foe, one);
+		one.TakeDamage(foe, 9);
+		check("... half of 9, rounded up, as the AI expects " + expected, one.Damage == 5 && expected == 5 && !one.CanFloop());
+		NationTraits.StartTurn(game, me);
+		check("Evading in the opponent's turn too", one.Evading);
+		NationTraits.StartTurn(game, ai);
+		check("... until its owner's", !one.Evading);
+
+		clear();
+		one = Play("DiveBomber", ai, 0);
+		foe = Put(me, 0, Faction.Universal, 14, 13);
+		wanted("a dive on the far lane", one);
+		use(one);
+		check("... 13 there, and no attack left", foe.Health == 0 && one.CantAttack && !one.CanFloop());
+
+		clear();
+		one = Play("PowderMaster", ai, 1);
+		two = Put(ai, 0, Faction.Cotton, 4, 20);
+		foe = Put(me, 3, Faction.Universal, 1, 60);
+		Put(me, 2, Faction.Universal, 1, 60);
+		wanted("double bombs", one);
+		use(one);
+		try { NationTraits.AfterFight(game, two, foe); } catch (NullReferenceException) { }
+		check("... 4 instead of 2: " + game.GetHealth(me), game.GetHealth(me) == 21 && !game.DoubleBombs[(int)me]);
+		NationTraits.StartTurn(game, ai);
+		check("... for one battle", !game.DoubleBombs[(int)ai]);
+
+		clear();
+		one = Play("ThunderPteranodon", ai, 1);
+		foe = Put(me, 0, Faction.Universal, 1, 20); two = Put(me, 1, Faction.Universal, 1, 20);
+		wanted("thunder", one);
+		use(one);
+		check("... 3 to the first and to the hero once", foe.Damage == 3 && game.GetHealth(me) == 22);
+
+		// Jade Dynasty.
+		var floops = (int[])typeof(GameState).GetField("FloopCountTurn", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public).GetValue(game);
+		clear();
+		one = Play("RoninDuelist", ai, 1);
+		foe = Put(me, 2, Faction.Universal, 6, 4);
+		one.ATKMod = -1;
+		foe.DEFMod = 6;
+		wanted("Ronin Duelist to wait", one);
+		use(one);
+		check("... half of 8 for whoever comes", Formation.Brace(foe, one) && foe.Damage == 4);
+
+		clear();
+		one = Play("DojoMaster", ai, 1);
+		two = Play("GallimimusArcher", ai, 0);
+		foe = Put(me, 3, Faction.Universal, 5, 30);
+		check("Dojo Master: nobody has done anything yet", !one.CanFloop());
+		two.Flooped = true;
+		wanted("another arrow", one);
+		game.SetMagicPoints(ai, 3);
+		check("... only with magic for both", one.EvaluateAbility() == int.MinValue);
+		use(one);
+		check("... and she is ready again", !two.Flooped && !one.CanFloop());
+
+		clear();
+		one = Play("BladeDancer", ai, 1);
+		foe = Put(me, 2, Faction.Universal, 12, 30);
+		wanted("a dance", one);
+		use(one);
+		check("... at 32", one.ATK == 32);
+		NationTraits.StartTurn(game, me);
+		check("... once", one.ATK == 16);
+
+		clear();
+		one = Play("Grandmaster", ai, 1);
+		two = Put(ai, 3, Faction.Corn, 2, 5);
+		floops[(int)ai] = 2;
+		wanted("the Grandmaster's lesson", one);
+		floops[(int)ai]++;
+		use(one);
+		check("... +3/+3 as the third Floop", one.ATK == 15 && one.DEF == 36 && two.ATK == 5 && two.DEF == 8);
+
+		clear();
+		one = Play("JadeShogun", ai, 1);
+		foe = Put(me, 0, Faction.Universal, 5, 30);
+		floops[(int)ai] = 1;
+		wanted("the Shogun's order", one);
+		floops[(int)ai]++;
+		use(one);
+		check("... 6 as the second Floop", foe.Damage == 6);
+		floops[(int)ai] = 0;
+
+		// Emerald Collective.
+		clear();
+		one = Play("FernStalker", ai, 1);
+		foe = Put(me, 2, Faction.Universal, 1, 30);
+		check("Fern Stalker is still hidden", !one.CanFloop());
+		one.ATKMod = 5;
+		NationTraits.AttackDamage(one, foe);
+		wanted("Fern Stalker to hide", one);
+		use(one);
+		check("... for a second Ambush", NationTraits.AttackDamage(one, foe) == 12);
+
+		clear();
+		one = Play("MotheroftheWood", ai, 1);
+		two = Put(ai, 0, Faction.Emerald, 12, 20);
+		foe = Put(ai, 3, Faction.Corn, 12, 20);
+		Put(me, 3, Faction.Universal, 1, 60); Put(me, 2, Faction.Universal, 1, 60);
+		check("Mother of the Wood waits for the first attack", !one.CanFloop());
+		one.HasAttacked = two.HasAttacked = foe.HasAttacked = true;
+		wanted("everybody to hide", one);
+		use(one);
+		check("... Emerald only", !one.HasAttacked && !two.HasAttacked && foe.HasAttacked);
+
+		clear();
+		one = Play("VineAssassin", ai, 1);
+		foe = Put(me, 0, Faction.Universal, 9, 9);
+		check("Vine Assassin leaves 9 Defense alone", !one.CanFloop());
+		foe.Damage = 1;
+		wanted("the kill", one);
+		use(one);
+		check("... at 8", foe.Health == 0);
+
+		// Frostfang Clans.
+		clear();
+		one = Play("OathKeeper", ai, 1);
+		two = Put(ai, 0, Faction.Frostfang, 8, 20);
+		wanted("the oath", one);
+		use(one);
+		check("... +2 for one cut, and Blood Rage", two.ATK == 10 && two.Damage == 1 && one.ATK == 8 && NationTraits.AttackDamage(two, null) == 15);
+
+		clear();
+		one = Play("StormJarl", ai, 1);
+		two = Put(ai, 0, Faction.Universal, 8, 20);
+		Put(me, 2, Faction.Universal, 1, 60); Put(me, 3, Faction.Universal, 1, 60);
+		check("Storm Jarl needs a wound", !one.CanFloop());
+		two.Damage = 1;
+		wanted("the Jarl's storm", one);
+		use(one);
+		check("... +4 for the wounded only", two.ATK == 12 && one.ATK == 18);
+
+		// Sapphire Armada.
+		clear();
+		one = Play("BoardingOfficer", ai, 1);
+		foe = Put(me, 2, Faction.Universal, 2, 20);
+		wanted("their swords", one);
+		use(one);
+		check("... no more than they have", foe.ATK == 0 && one.ATK == 11 && !one.CanFloop());
+
+		clear();
+		one = Play("PressGangCaptain", ai, 1);
+		check("Press Gang Captain: empty hands, nobody to press", !one.CanFloop());
+		((Deck[])typeof(GameState).GetField("Decks", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public).GetValue(game))[(int)ai] = new Deck();
+		for (int i = 0; i < 5; i++) game.GetDeck(ai).AddCard(body);
+		game.GetHand(me).Add(body); game.GetHand(me).Add(body);
+		wanted("a card for a card", one);
+		use(one);
+		check("... one down, one up", game.GetHand(me).Count == 1 && game.GetDiscardPile(me).Count == 1 && game.GetHand(ai).Count == 1);
+
+		clear();
+		one = Play("DeckSwabber", ai, 1);
+		check("Deck Swabber needs something to throw", !one.CanFloop());
+		game.GetHand(ai).Add(body);
+		wanted("the trade", one);
+		use(one);
+		check("... 2 for 1", game.GetHand(ai).Count == 2 && game.GetDiscardPile(ai).Count == 1);
+
+		clear();
+		for (int i = 0; i < 4; i++) game.GetLane(ai, i).Type = before[i];
+		game.CreatureManager = models;
+		typeof(CWFloopActionManager).GetField("g_floopManager", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).SetValue(null, null);
+		UnityEngine.Object.DestroyImmediate(stage);
+		return bad;
+	}
+
+	// The original creatures of the nations are gone and everything that named them now finds a new card.
 	private static int CheckSwap(StringBuilder report)
 	{
 		int bad = 0, replaced = 0;
 		Action<string, bool> check = (what, ok) => { report.AppendLine((ok ? "OK " : "WRONG ") + what); if (!ok) bad++; };
 		List<CardForm> listed = CardDataManager.Instance.GetCards(CardType.Creature);
-		string strays = string.Join(", ", listed.Where(c => c.Faction == Faction.Plains && !c.ID.Contains("_NC3_")).Select(c => c.ID).ToArray());
-		check("only our own Iron creatures are left" + (strays.Length > 0 ? ": " + strays : string.Empty), strays.Length == 0 && listed.Count(c => c.Faction == Faction.Plains) == 24);
+		foreach (LandscapeType nation in NationExtensions.Nations)
+		{
+			List<CardForm> own = listed.Where(c => (int)c.Faction == (int)nation).ToList();
+			string strays = string.Join(", ", own.Where(c => !c.ID.Contains("_NC")).Select(c => c.ID).ToArray());
+			string costs = string.Join(string.Empty, own.Where(c => c.Quality == Quality.Standard).Select(c => c.Cost).OrderBy(c => c).Select(c => c.ToString()).ToArray());
+			check(nation.NationName() + " has twelve creatures of its own, and in gold, costs " + costs + " " + strays,
+				strays.Length == 0 && costs == "111222334455" && own.Count(c => c.Quality == Quality.Gold) == 12 && own.Count == 24);
+		}
 		foreach (Dictionary<string, object> row in SQUtils.ReadJSONData("db_Creatures.json"))
 		{
 			string id = (string)row["ID"];
@@ -418,13 +764,15 @@ public static class NationCheck
 			replaced++;
 			CardForm now = CardDataManager.Instance.GetCard(id, false);
 			int cost = int.Parse(row["Cost"].ToString());
-			if (now == null || !now.ID.Contains("_NC3_") || (cost > 0 && now.Cost != cost) || (now.Quality == Quality.Standard && (string)row["Quality"] != "Standard")) check(id + " becomes " + (now == null ? "nothing" : now.ID), false);
+			if (now == null || !now.ID.Contains("_NC") || (cost > 0 && now.Cost != cost) || (now.Quality == Quality.Standard) != ((string)row["Quality"] == "Standard" || (string)row["Quality"] == "FionnaCake")) check(id + " becomes " + (now == null ? "nothing" : now.ID), false);
 		}
-		check("49 original cards replaced: " + replaced, replaced == 49);
+		check("284 original cards replaced: " + replaced, replaced == 284);
 
 		var recipes = FusionManager.Instance.Load();
 		while (recipes.MoveNext()) { }
 		check(FusionManager.Instance.recipes.Count + " recipes, none asks for its own card", FusionManager.Instance.recipes.Count > 50 && FusionManager.Instance.recipes.All(r => r.Value.ingredients.All(part => part.Form != r.Key)));
+
+		check("the crafting tutorial finds its recipe", FusionManager.Instance.GetRecipe(CardDataManager.Instance.GetCard("Creature_CareCrow")) != null);
 
 		var parameters = ParametersManager.Instance.Load();
 		while (parameters.MoveNext()) { }
@@ -483,15 +831,17 @@ public static class NationCheck
 		{
 			string flavor = CardText.Flavor(form);
 			if (CardText.Notes(new CardItem(form)).Contains("MISSING")) check("missing text in the notes of " + form.ID, false);
-			if (!form.ID.StartsWith("Creature_NC_") && !form.ID.Contains("_NC2_") && !form.ID.Contains("_NC3_") && form.Gear == Gear.None && form.Steed == global::Steed.None) continue;
+			if (!form.ID.Contains("_NC") && form.Gear == Gear.None && form.Steed == global::Steed.None) continue;
 			string folder = (form.Type == CardType.Creature) ? "Creatures/" + form.Faction.VisualBase() : (form.Type == CardType.Building) ? "Buildings" : "Spells";
 			if (Resources.Load<Texture>("Textures/CardArt/" + folder + "/" + form.SpriteName) == null) check("picture of " + form.ID + " in " + folder, false);
+			if (form.Type == CardType.Creature && Resources.Load<GameObject>("Summons/" + ((CreatureCard)form).ObjectName) == null) check("model of " + form.ID, false);
+			if (form.Type == CardType.Creature && !IsNewFloop(form)) check("floop of " + form.ID, false);
 			string text = new CardItem(form).Description.Split('\n')[0];
 			string slip = banned.FirstOrDefault(word => System.Text.RegularExpressions.Regex.IsMatch(text, "\\b" + word + "\\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
 			if (slip == null && text.EndsWith(".") && text.Length <= 110 && flavor.Length > 0 && Said(flavor).Split(' ').Length <= 20) written++;
 			else check("writing rules: " + form.ID + ": " + text + " / " + flavor, false);
 		}
-		check("63 new cards follow the writing rules (" + written + ")", written == 63);
+		check("210 new cards follow the writing rules (" + written + ")", written == 210);
 		check("The number is on the card: " + GearItem("VenomFang").Description, GearItem("VenomFang").Description.Contains("POISON 3"));
 
 		var c = pair("VenomFang", null);
@@ -644,7 +994,7 @@ public static class NationCheck
 			if (card.Mount == Mount.Beast) beasts++;
 			if (card.Mount != Mount.None && !card.RawDescription.EndsWith("MOUNTED")) check("text on " + card.ID, false);
 		}
-		check("29 cards with riders, 10 with beasts: " + riders + ", " + beasts, riders == 29 && beasts == 10);
+		check("78 cards with riders, 8 with beasts: " + riders + ", " + beasts, riders == 78 && beasts == 8);
 
 		// The second set's own effects.
 		foreach (string id in new[] { "Creature_NC2_ThornWhisperer", "Creature_NC2_MammothBreaker", "Creature_NC2_ReefSmuggler" })
@@ -734,7 +1084,7 @@ public static class NationCheck
 		c.TakeDamage(null, 12);
 		Mounts.Saddle(c, Steed("Triceratops"));
 		check("A fallen rider gets up at 9/20", c.ATK == 9 && c.Health == 20 && Mounts.Ready(c));
-		check("Beasts can't ride", !Mounts.CanRide(CardDataManager.Instance.GetCard("Creature_Herculeye")) && Mounts.CanRide(CardDataManager.Instance.GetCard("Creature_NC_TideCaptain", false) ?? c.Data.Form));
+		check("Beasts can't ride", !Mounts.CanRide(CardDataManager.Instance.GetCard("Creature_NC4_BoneRaptor")) && Mounts.CanRide(CardDataManager.Instance.GetCard("Creature_NC_TideCaptain", false) ?? c.Data.Form));
 
 		// Given for good, on a trained creature.
 		clear();
@@ -889,8 +1239,8 @@ public static class NationCheck
 		NationTraits.StartTurn(game, me);
 		same("Caravan with two Ivory, magic", game.GetMagicPoints(me), 4);
 
-		CardForm jade = CardDataManager.Instance.GetCard("Creature_Cornball");
-		same("Discipline: Cornball's floop, 2 on the original card", jade.FloopCost, 1);
+		CardForm jade = CardDataManager.Instance.GetCard("Creature_NC4_RiceFieldGuard");
+		same("Discipline: Rice Field Guard's floop, 2 in the data", jade.FloopCost, 1);
 
 		int strong = 0;
 		foreach (LandscapeType a in NationExtensions.Nations)

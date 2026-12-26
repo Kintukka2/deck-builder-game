@@ -77,5 +77,6 @@ public class NationStarterPack : MonoBehaviour
 			info.Save();
 		}
 		GiveMissing(info, "Creature_NC3_");
+		GiveMissing(info, "Creature_NC4_");
 	}
 }

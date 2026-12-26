@@ -11,7 +11,7 @@ public static class NationTraits
 	private const float RAGE_HEALTH = 1f;       // below this share of its health
 	public const int CARAVAN_SIZE = 2;
 	private const int CARAVAN_MAGIC = 1;
-	public const int BOMB_DAMAGE = 2;
+	private const int BOMB_DAMAGE = 2;
 	private const int WALL_BLOCK = 1;     // per neighbor
 	private const int WALL_ATTACK = 2;    // per neighbor
 
@@ -138,6 +138,11 @@ public static class NationTraits
 		return (matchup > 0f && attack > 0) ? Bonus(attack, matchup) : 0;
 	}
 
+	public static int Bombs(bool doubled)
+	{
+		return doubled ? BOMB_DAMAGE * 2 : BOMB_DAMAGE;
+	}
+
 	public static int WallAttack(int attack, int allies)
 	{
 		return (attack > 0) ? allies * WALL_ATTACK : 0;
@@ -204,9 +209,14 @@ public static class NationTraits
 		return creature.GameInstance.DoubleWall[(int)creature.Owner] ? allies * 2 : allies;
 	}
 
-	// Ankylosaur, then Shield Wall.
+	// Smoke Flier, Ankylosaur, then Shield Wall.
 	public static int ReduceDamage(CreatureScript defender, int amount)
 	{
+		if (defender.Evading && Formation.Evade(amount) < amount)
+		{
+			Report(defender, "Evade", "-" + (amount - Formation.Evade(amount)), DEFENSE_UP);
+			amount = Formation.Evade(amount);
+		}
 		if (Mounts.Rides(defender, Steed.Ankylosaur) && Mounts.Hide(amount) < amount)
 		{
 			Report(defender, "Thick hide", "-" + (amount - Mounts.Hide(amount)), DEFENSE_UP);
@@ -259,8 +269,9 @@ public static class NationTraits
 		}
 		if (Is(attacker, Faction.Cotton) && attacker.ATK > 0)
 		{
-			game.DealDamage(!attacker.Owner, BOMB_DAMAGE);
-			Report(attacker, "Bombing Run", "-" + BOMB_DAMAGE, null);
+			int bombs = Bombs(game.DoubleBombs[(int)attacker.Owner]);
+			game.DealDamage(!attacker.Owner, bombs);
+			Report(attacker, "Bombing Run", "-" + bombs, null);
 		}
 		if (Mounts.Rides(attacker, Steed.Pterosaur) && attacker.ATK > 0)
 		{

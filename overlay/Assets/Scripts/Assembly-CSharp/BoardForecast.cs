@@ -39,6 +39,10 @@ public static class BoardForecast
 		public int Braced;
 		public bool Guarding;
 		public bool DoubleWall;
+		public bool DoubleBombs;
+		public bool Mourning;
+		public bool Evading;
+		public bool Returned;           // destroyed next to a Mourner: back in its owner's hand
 
 		public bool CanSurviveDeath
 		{
@@ -62,7 +66,8 @@ public static class BoardForecast
 			FallenAttack = Mounts.Survivor(Mounts.KindOf(item), item.OwnATK),
 			FallenDefense = Mounts.Survivor(Mounts.KindOf(item), item.OwnDEF),
 			Steed = (item.Saddled == null) ? Steed.None : item.Saddled.Steed,
-			DoubleWall = game.DoubleWall[(int)player]
+			DoubleWall = game.DoubleWall[(int)player],
+			DoubleBombs = game.DoubleBombs[(int)player]
 		};
 		int[] magic = new int[2];
 		magic[(int)player] = -item.Form.DetermineCost(player);
@@ -190,7 +195,10 @@ public static class BoardForecast
 			Stunned = creature.CantAttack,
 			Braced = creature.Braced,
 			Guarding = creature.Guarding,
-			DoubleWall = creature.GameInstance.DoubleWall[(int)creature.Owner]
+			DoubleWall = creature.GameInstance.DoubleWall[(int)creature.Owner],
+			DoubleBombs = creature.GameInstance.DoubleBombs[(int)creature.Owner],
+			Mourning = creature.Mourning,
+			Evading = creature.Evading
 		};
 	}
 
@@ -248,7 +256,7 @@ public static class BoardForecast
 		for (int i = 0; i < 4; i++)
 		{
 			board[side, i].Braced = 0;
-			board[side, i].Guarding = board[side, i].DoubleWall = false;
+			board[side, i].Guarding = board[side, i].DoubleWall = board[side, i].DoubleBombs = board[side, i].Mourning = board[side, i].Evading = false;
 		}
 	}
 
@@ -317,7 +325,13 @@ public static class BoardForecast
 		else
 		{
 			board[side, lane].Present = false;
+			board[side, lane].Returned = Mourned(board, side, lane - 1) || Mourned(board, side, lane + 1);
 		}
+	}
+
+	private static bool Mourned(Fighter[,] board, int side, int lane)
+	{
+		return lane >= 0 && lane < 4 && board[side, lane].Present && board[side, lane].Mourning;
 	}
 
 	private static void TickPoison(Fighter[,] board, int side)
@@ -379,10 +393,11 @@ public static class BoardForecast
 		}
 	}
 
-	// What is left of damage to this creature after an Ankylosaur's hide and the Shield Wall.
+	// What is left of damage to this creature after a Smoke Flier's dodging, an Ankylosaur's hide and the Shield Wall.
 	private static int Soften(Fighter[,] board, int damage, int side, int lane)
 	{
 		int allies = Allies(board, side, lane);
+		damage = board[side, lane].Evading ? Formation.Evade(damage) : damage;
 		damage = (board[side, lane].Steed == Steed.Ankylosaur) ? Mounts.Hide(damage) : damage;
 		return (allies == 0) ? damage : NationTraits.WallDamage(damage, allies);
 	}
@@ -417,7 +432,7 @@ public static class BoardForecast
 				}
 				if (Traits && NationTraits.Has(attacker.Nation, Faction.Cotton))
 				{
-					hero[foe] -= NationTraits.BOMB_DAMAGE;
+					hero[foe] -= NationTraits.Bombs(attacker.DoubleBombs);
 				}
 				if (attacker.Steed == Steed.Pterosaur)
 				{
@@ -471,8 +486,9 @@ public static class BoardForecast
 				Fighter fighter = board[side, i];
 				if (!fighter.Present)
 				{
-					// Gear goes back to hand.
+					// Gear goes back to hand, and so does whoever fell next to a Mourner.
 					value += (fighter.Gear != Gear.None) ? GameState.CARD_POINT_VALUE : 0;
+					value += fighter.Returned ? GameState.CARD_POINT_VALUE : 0;
 					value += (mods == null) ? 0 : mods[side, i].EmptyLaneScore;
 					continue;
 				}

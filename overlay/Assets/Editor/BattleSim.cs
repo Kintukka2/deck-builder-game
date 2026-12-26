@@ -402,7 +402,7 @@ public static class BattleSim
 				CreatureScript dead = game.GetCreature(side, i);
 				NationTraits.TrySurvive(dead);
 				if (dead.Health > 0) continue;
-				game.DiscardCard(side, dead.Data);
+				Formation.Bury(game, dead);
 				game.RemoveCardFromPlay(side, i, CardType.Creature);
 				if (dead.CurrentLane.OpponentLane.HasCreature()) dead.CurrentLane.OpponentLane.GetCreature().OnCreatureDied(dead.Data);
 			}

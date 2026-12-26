@@ -1,10 +1,11 @@
 using System.Linq;
 
-// The Iron Dominion's stances: Iron Pikeman, Royal Guard and Banner Knight. They last until their owner's next turn
-// starts, so they cover the opponent's next battle. BoardForecast plays by the same rules.
+// The nations' stances: Iron Pikeman, Royal Guard, Banner Knight, Ronin Duelist, Mourner, Smoke Flier and Powder Master.
+// They last until their owner's next turn starts, so they cover the opponent's next battle. BoardForecast plays by the same rules.
 public static class Formation
 {
 	private const string DOWN = "FX_Battle_AttackDown";
+	private const int MAX_HAND = 7;
 
 	// Who really takes a hit in battle that is aimed at this creature: a Royal Guard next to it, the healthier one of two.
 	public static CreatureScript Defender(CreatureScript target)
@@ -35,15 +36,38 @@ public static class Formation
 		return true;
 	}
 
+	// A destroyed creature's card goes to the discard pile, or to its owner's hand if a Mourner stands next to it.
+	public static void Bury(GameState game, CreatureScript dead)
+	{
+		CreatureScript mourner = dead.CurrentLane.AdjacentLanes.Where(lane => lane != null && lane.HasCreature()).Select(lane => lane.GetCreature())
+			.FirstOrDefault(creature => creature.Mourning && creature.Health > 0);
+		if (mourner == null || game.GetCardsInHand(dead.Owner) >= MAX_HAND)
+		{
+			game.DiscardCard(dead.Owner, dead.Data);
+			return;
+		}
+		game.PlaceCardInHand(dead.Owner, dead.Data);
+		NationTraits.Report(mourner, "Back to hand", string.Empty, null);
+	}
+
+	// Half, rounded up, against a creature that evades.
+	public static int Evade(int damage)
+	{
+		return (damage + 1) / 2;
+	}
+
 	public static void StartTurn(GameState game, PlayerType player)
 	{
 		game.DoubleWall[(int)player] = false;
+		game.DoubleBombs[(int)player] = false;
 		foreach (Lane lane in game.GetLanes(player))
 		{
 			if (lane.HasCreature())
 			{
 				lane.GetCreature().Braced = 0;
 				lane.GetCreature().Guarding = false;
+				lane.GetCreature().Mourning = false;
+				lane.GetCreature().Evading = false;
 			}
 		}
 	}

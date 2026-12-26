@@ -49,7 +49,7 @@ put() {   # put <file> <rows> <line to put them after> <how many>
   sed -i '/"ID":"[A-Za-z]*_NC2_/d' "$BP/$1"
   sed -i "$3r $2" "$BP/$1"
   rm -f "$2"
-  [ "$(grep -c '_NC2_[A-Za-z]*","' "$BP/$1")" = "$4" ] || { echo "patch 016 failed on $1" >&2; exit 1; }
+  [ "$(grep -c '"ID":"[A-Za-z]*_NC2_[A-Za-z]*"' "$BP/$1")" = "$4" ] || { echo "patch 016 failed on $1" >&2; exit 1; }
 }
 put db_Creatures.json "$CREATURES" 2 3
 put db_Buildings.json "$BUILDINGS" 1 2
