@@ -98,6 +98,17 @@ A building stays in its lane, so its text starts from the lane.
 
 All three name the place and the target first, state what is always true as a plain fact, and open a trigger with "When".
 
+## Spells
+
+A spell happens once, so its text is an order.
+
+- Start with the verb: "Deal 2 Damage to all opposing creatures." "Move one of your creatures to an adjacent empty lane."
+- Say who is chosen. "Any opposing creature" and "one of your creatures" are yours to pick; "random" is not.
+- Say how long it lasts, unless it lasts for good: "this turn", "next turn", "until your next turn".
+- At most two sentences, in the order they happen.
+- Needing a lane of its nation's land is a rule for all nation spells, so no card says it.
+- Its name is a thing people do or carry: Forced March, Sack of Bees, Spiced Mead.
+
 ## Flavor text
 
 Rules text gives orders. Flavor text shows the world: who this is, what they would say, what it is like to stand near them.

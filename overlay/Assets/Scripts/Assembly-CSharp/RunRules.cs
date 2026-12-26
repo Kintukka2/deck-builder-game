@@ -304,10 +304,10 @@ public static class RunRules
 		return CardDataManager.Instance.GetCards(CardType.Creature).Where(c => (int)c.Faction == (int)nation && c.Quality == Quality.Standard && c.Cost > 0).OrderBy(c => c.ID, StringComparer.Ordinal);
 	}
 
-	// What a nation's soldiers find on the road: creatures, and now and then a building that only stands on their land.
+	// What a nation's soldiers find on the road: creatures, and now and then one of their own spells or a building that only stands on their land.
 	private static IEnumerable<CardForm> Own(LandscapeType nation)
 	{
-		return Creatures(nation).Concat(CardDataManager.Instance.GetCards(CardType.Building).Where(c => (int)c.Faction == (int)nation).OrderBy(c => c.ID, StringComparer.Ordinal));
+		return Creatures(nation).Concat(CardDataManager.Instance.GetCards().Where(c => c.Type != CardType.Creature && (int)c.Faction == (int)nation).OrderBy(c => c.ID, StringComparer.Ordinal));
 	}
 
 	// Cards any nation can use: mercenaries, spells, gear and buildings.

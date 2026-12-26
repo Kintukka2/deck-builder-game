@@ -139,7 +139,7 @@ public class ReturnOtherOnDeath : LaneBuilding
 	}
 }
 
-// Royal Tomb. Whoever rises does so while the turn begins, so the game does not wait for it as for a played card.
+// Royal Tomb.
 public class RaiseOnTurn : LaneBuilding
 {
 	private List<CardItem> Ready
@@ -160,24 +160,7 @@ public class RaiseOnTurn : LaneBuilding
 			return;
 		}
 		CardItem card = ready[UnityEngine.Random.Range(0, ready.Count)];
-		base.GameInstance.RemoveCardFromDiscardPile(base.Owner, card);
-		CreatureScript risen = RaiseFallen.Stand(base.GameInstance, base.Owner, card, base.CurrentLane);
-		base.GameInstance.CreaturesSummoned[(int)base.Owner]++;
-		if (!CWFloopActionManager.Instant)
-		{
-			risen.Risen = true;
-			base.GameInstance.CreatureManager.Summon((int)base.Owner, base.CurrentLane.Index, card.Form, risen);
-		}
-		foreach (Lane lane in base.GameInstance.GetLanes(base.Owner))
-		{
-			foreach (CardScript script in lane.Scripts)
-			{
-				if (script != null)
-				{
-					script.OnCardEnterPlay(risen);
-				}
-			}
-		}
+		CreatureScript risen = RaiseFallen.Raise(base.GameInstance, base.Owner, card, base.CurrentLane);
 		Say(risen, string.Empty, HEAL);
 	}
 }

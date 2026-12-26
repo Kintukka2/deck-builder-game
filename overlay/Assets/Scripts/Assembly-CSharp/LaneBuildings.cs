@@ -79,6 +79,11 @@ public abstract class LaneBuilding : BuildingScript
 		get { return 0; }
 	}
 
+	public int Promise
+	{
+		get { return Worth; }
+	}
+
 	public override void OnCardEnterPlay(CardScript script)
 	{
 		if (script == this)

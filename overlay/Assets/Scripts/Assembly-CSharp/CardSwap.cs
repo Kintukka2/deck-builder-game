@@ -5,8 +5,8 @@ using System.Linq;
 
 // Original cards that our own cards have replaced. The game no longer knows the old ones: they are not loaded, and
 // CardDataManager.GetCard answers with the new card wherever an old name is still written (enemy decks, quests,
-// chests, recipes, saves). The next save then holds the new name. Four sets so far: Iron, then Pale, Ivory, Skybound and
-// Jade together, then the mercenaries, then the buildings. Emerald, Frostfang and Sapphire never had original cards.
+// chests, recipes, saves). The next save then holds the new name. Five sets: Iron, then Pale, Ivory, Skybound and
+// Jade together, then the mercenaries, then the buildings, then the spells. Emerald, Frostfang and Sapphire never had original cards.
 public static class CardSwap
 {
 	private const string PREFIX = "Creature_";
@@ -164,11 +164,39 @@ public static class CardSwap
 		{ "NC2_BoneCairn", "Obelisx Autoplucker" }
 	};
 
+	// All of them become spells any army can use, too.
+	private static readonly Dictionary<string, string> Spells = new Dictionary<string, string>
+	{
+		{ "NC7_ForcedMarch", "DarkPortal WitchWay BananaButt" },
+		{ "NC7_Retreat", "Teleport PortalToNowhere UFOabduction" },
+		{ "NC7_SellTheSilver", "Migraine HotDogRain ZazosMagicSeeds" },
+		{ "NC7_EarlyRetirement", "ThroneOfDoom ThroneOfGloom FieldOfNightmares" },
+		{ "NC7_BoilingOil", "PsychicTempest GrapeButt ScrollOfBadBreath ScrollOfFreshBreath" },
+		{ "NC7_ArrowStorm", "ClairvoyantDaggerStorm FallingStar" },
+		{ "NC7_KingsSurgeon", "FountainOfForgiveness SuperHug BloodTransfusion" },
+		{ "NC7_SackOfBees", "PumaClaw BoneWand SnakeEyeRing" },
+		{ "NC7_BorrowedArmor", "CoughSyrup" },
+		{ "NC7_ChangeOfPlans", "CrystalBall" },
+		{ "NC7_DiggingParty", "IncredibleEgg UnemptyCoffin" },
+		{ "NC7_BatteringRam", "CornScepter TomeOfAnkhs" },
+		{ "NC7_WarDrums", "BriefPower ElfBlood StrawberryButt WizardRawk LonelyHearts" },
+		{ "NC7_SmallMeteor", "CerebralBloodstorm PieStorm Volcano SkullJuice" },
+		{ "NC7_CutTheBridge", "SpiritTorch DoorOfStrength UltimateMagicHands" },
+		{ "NC7_DoubleRations", "TaxReduction BlackholePendant" },
+		{ "NC7_KingsAssassin", "BubblegumButt KungFuPower SubliminalStrength XMAS_MagicHotDogPie" }
+	};
+
 	private static readonly Dictionary<string, string> OldIron = Build(Iron, IronSpecials);
 	private static readonly Dictionary<string, string> OldNations = Build(Nations, NationsSpecials);
 	private static readonly Dictionary<string, string> OldMercenaries = Build(Mercenaries, MercenariesSpecials);
-	private static readonly Dictionary<string, string> OldBuildings = Houses.SelectMany(row => row.Value.Split(' ').Select(old => new[] { "Building_" + old, "Building_" + row.Key })).ToDictionary(pair => pair[0], pair => pair[1]);
-	private static readonly Dictionary<string, string> Replaced = OldIron.Concat(OldNations).Concat(OldMercenaries).Concat(OldBuildings).ToDictionary(row => row.Key, row => row.Value);
+	private static readonly Dictionary<string, string> OldBuildings = Plain(Houses, "Building_");
+	private static readonly Dictionary<string, string> OldSpells = Plain(Spells, "Spell_");
+	private static readonly Dictionary<string, string> Replaced = OldIron.Concat(OldNations).Concat(OldMercenaries).Concat(OldBuildings).Concat(OldSpells).ToDictionary(row => row.Key, row => row.Value);
+
+	private static Dictionary<string, string> Plain(Dictionary<string, string> cards, string prefix)
+	{
+		return cards.SelectMany(row => row.Value.Split(' ').Select(old => new[] { prefix + old, prefix + row.Key })).ToDictionary(pair => pair[0], pair => pair[1]);
+	}
 
 	private static Dictionary<string, string> Build(Dictionary<string, string> cards, Dictionary<string, string> specials)
 	{
@@ -238,6 +266,7 @@ public static class CardSwap
 		KeepOldSave(path, contents, OldNations, "game.before-nations.json");
 		KeepOldSave(path, contents, OldMercenaries, "game.before-mercenaries.json");
 		KeepOldSave(path, contents, OldBuildings, "game.before-buildings.json");
+		KeepOldSave(path, contents, OldSpells, "game.before-spells.json");
 	}
 
 	private static void KeepOldSave(string path, string contents, Dictionary<string, string> old, string name)

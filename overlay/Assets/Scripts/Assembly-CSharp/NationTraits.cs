@@ -215,7 +215,7 @@ public static class NationTraits
 		return creature.GameInstance.DoubleWall[(int)creature.Owner] ? allies * 2 : allies;
 	}
 
-	// Smoke Flier, Ankylosaur, Mead Hall, then Shield Wall.
+	// Smoke Flier, Ankylosaur, Form Up, Mead Hall, then Shield Wall.
 	public static int ReduceDamage(CreatureScript defender, int amount)
 	{
 		if (defender.Evading && Formation.Evade(amount) < amount)
@@ -227,6 +227,11 @@ public static class NationTraits
 		{
 			Report(defender, "Thick hide", "-" + (amount - Mounts.Hide(amount)), DEFENSE_UP);
 			amount = Mounts.Hide(amount);
+		}
+		if (defender.GameInstance.FormedUp[(int)defender.Owner] && Formation.Cover(amount) < amount)
+		{
+			Report(defender, "Form Up", "-" + (amount - Formation.Cover(amount)), DEFENSE_UP);
+			amount = Formation.Cover(amount);
 		}
 		int cover = (defender.Damage > 0) ? Buildings.MeadCover(defender.CurrentLane) : 0;
 		if (Buildings.Mead(amount, cover) < amount)

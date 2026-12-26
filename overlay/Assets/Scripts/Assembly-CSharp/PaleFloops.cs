@@ -106,7 +106,7 @@ public class RenewUndying : Stance
 // The Pale King: a creature from the discard pile stands up in an empty lane next to him.
 public class RaiseFallen : NationFloop
 {
-	// The Royal Tomb raises by the same rules.
+	// The Royal Tomb and Night of the Open Graves raise by the same rules.
 	public static bool CanStand(GameState game, PlayerType owner, CardItem card, Lane lane)
 	{
 		return lane != null && !lane.HasCreature() && !lane.Disabled && card.Form.Type == CardType.Creature
@@ -138,6 +138,30 @@ public class RaiseFallen : NationFloop
 		risen.Fresh = true;
 		lane.Scripts[(int)CardType.Creature] = risen;
 		risen.Damage = risen.DEF - 1;
+		return risen;
+	}
+
+	// From the discard pile into this lane, without anybody waiting for its model as for a played card.
+	public static CreatureScript Raise(GameState game, PlayerType owner, CardItem card, Lane lane)
+	{
+		game.RemoveCardFromDiscardPile(owner, card);
+		CreatureScript risen = Stand(game, owner, card, lane);
+		game.CreaturesSummoned[(int)owner]++;
+		if (!CWFloopActionManager.Instant)
+		{
+			risen.Risen = true;
+			game.CreatureManager.Summon((int)owner, lane.Index, card.Form, risen);
+		}
+		foreach (Lane own in game.GetLanes(owner))
+		{
+			foreach (CardScript script in own.Scripts)
+			{
+				if (script != null)
+				{
+					script.OnCardEnterPlay(risen);
+				}
+			}
+		}
 		return risen;
 	}
 

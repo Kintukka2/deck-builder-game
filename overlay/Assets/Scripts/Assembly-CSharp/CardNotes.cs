@@ -40,7 +40,7 @@ public static class CardText
 			}
 			Add(notes, "Mounted", Mounts.Describe(form.Mount));
 		}
-		if (form.Type == CardType.Building && NationTraits.Name(form.Faction).Length > 0 && (form.RawDescription.Contains(NationTraits.Name(form.Faction)) || form.ScriptName == "HuntersBlind"))
+		if (form.Type != CardType.Creature && NationTraits.Name(form.Faction).Length > 0 && (form.RawDescription.Contains(NationTraits.Name(form.Faction)) || form.ScriptName == "HuntersBlind"))
 		{
 			Add(notes, NationTraits.Name(form.Faction), NationTraits.Rule(form.Faction));
 		}

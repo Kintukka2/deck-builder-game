@@ -34,7 +34,8 @@ public static class BattleSim
 	private static readonly SortedDictionary<string, int> traits = new SortedDictionary<string, int>();
 	private static readonly Dictionary<string, Tally> cards = new Dictionary<string, Tally>();
 	private static readonly SortedDictionary<string, int> failures = new SortedDictionary<string, int>();
-	private static int plays, floops, built;
+	private static int plays, floops, used;
+	private static CardForm watched;
 
 	public static string Run()
 	{
@@ -53,7 +54,8 @@ public static class BattleSim
 		sb.AppendLine("mode " + mode + ", " + games + " games per pairing, hero health " + health + (off.Length == 0 ? "" : ", no trait for " + off) + (matchups ? "" : ", no matchups"));
 		if (mode == "run") Expeditions(sb, games);
 		else if (mode == "ai") CompareAI(sb, games, health);
-		else if (mode == "buildings") Houses(sb, games, health);
+		else if (mode == "buildings") Trials(sb, games, health, CardType.Building, form => true);
+		else if (mode == "spells") Trials(sb, games, health, CardType.Spell, form => form.Gear == Gear.None && form.Steed == Steed.None);
 		else Nations(sb, games, health);
 		CWFloopActionManager.Instant = false;
 		SetAI("traits");
@@ -125,18 +127,25 @@ public static class BattleSim
 		}
 	}
 
-	// A nation's deck with two of a building in place of two creatures, against the same nation without.
-	private static void Houses(StringBuilder sb, int games, int health)
+	// A nation's deck with two of a building or a spell in place of two creatures, against the same nation without.
+	private static void Trials(StringBuilder sb, int games, int health, CardType type, Func<CardForm, bool> which)
 	{
 		LandscapeType[] all = NationExtensions.Nations.ToArray();
-		foreach (CardForm form in CardDataManager.Instance.GetCards(CardType.Building).OrderBy(c => c.Faction).ThenBy(c => c.Cost))
+		foreach (CardForm form in CardDataManager.Instance.GetCards(type).Where(which).OrderBy(c => c.Faction).ThenBy(c => c.Cost))
 		{
 			var tally = new Tally();
-			built = 0;
+			used = 0;
+			watched = form;
 			for (int i = 0; i < games; i++)
 			{
 				LandscapeType nation = (form.Faction == Faction.Universal) ? all[i / 2 % all.Length] : (LandscapeType)(int)form.Faction;
 				Deck with = NationDeck(nation), without = NationDeck(nation);
+				// Some spells are about buildings.
+				if (type == CardType.Spell) foreach (Deck deck in new[] { with, without }) for (int j = 0; j < 2; j++)
+				{
+					deck.GetCards().RemoveAt(UnityEngine.Random.Range(0, deck.CardCount()));
+					deck.AddCard(new CardItem(CardDataManager.Instance.GetCard(j == 0 ? "Building_NC6_Smithy" : "Building_NC6_Palisade")));
+				}
 				for (int j = 0; j < 2; j++) with.GetCards().RemoveAt(UnityEngine.Random.Range(0, with.CardCount()));
 				with.AddCard(new CardItem(form));
 				with.AddCard(new CardItem(form));
@@ -144,7 +153,7 @@ public static class BattleSim
 				int winner = Play(i % 2 == 0 ? with : without, i % 2 == 0 ? without : with, health, "traits", "traits", out length);
 				if (winner != -2) Add(tally, winner == -1 ? 0 : ((winner == 0) == (i % 2 == 0) ? 1 : -1));
 			}
-			sb.AppendLine("  " + form.Name.PadRight(28) + form.Cost + "  " + form.Faction.ToString().PadRight(10) + " wins " + tally.Rate.ToString("0") + "%, built " + ((float)built / games).ToString("0.0") + " times a game");
+			sb.AppendLine("  " + form.Name.PadRight(28) + form.Cost + "  " + form.Faction.ToString().PadRight(10) + " wins " + tally.Rate.ToString("0") + "%, played " + ((float)used / games).ToString("0.0") + " times a game");
 		}
 	}
 
@@ -393,6 +402,7 @@ public static class BattleSim
 		game.AddMagicPoints(Me, -card.Form.DetermineCost(Me), false);
 		game.RemoveCardFromHand(Me, card);
 		game.DiscardCard(Me, card);
+		used += (card.Form == watched) ? 1 : 0;
 		var spell = (SpellScript)Activator.CreateInstance(card.Form.GetScriptClass());
 		spell.Owner = Me;
 		spell.Data = card;
@@ -415,7 +425,7 @@ public static class BattleSim
 		game.CreaturesSummoned[(int)Me]++;
 		script.OnSummon();
 		script.FinishSummoning();
-		built += (card.Form.Type == CardType.Building) ? 1 : 0;
+		used += (card.Form == watched) ? 1 : 0;
 	}
 
 	private static void RemoveDead(GameState game)

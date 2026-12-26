@@ -49,6 +49,7 @@ public class GearTag : MonoBehaviour
 		text += creature.Guarding ? "  On guard" : string.Empty;
 		text += creature.Mourning ? "  Mourning" : string.Empty;
 		text += creature.Evading ? "  Evading" : string.Empty;
+		text += creature.GameInstance.FormedUp[(int)creature.Owner] ? "  Formed up" : string.Empty;
 		bool hurt = creature.CantAttack || creature.Poison > 0;
 		text += creature.CantAttack ? "  Stunned" : string.Empty;
 		text += (creature.Poison > 0) ? "  Poison " + creature.Poison : string.Empty;

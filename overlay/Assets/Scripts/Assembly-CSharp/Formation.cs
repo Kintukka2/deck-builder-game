@@ -2,10 +2,12 @@ using System.Linq;
 
 // The nations' stances: Iron Pikeman, Royal Guard, Banner Knight, Ronin Duelist, Mourner, Smoke Flier and Powder Master.
 // They last until their owner's next turn starts, so they cover the opponent's next battle. BoardForecast plays by the same rules.
+// Also what several of our effects do to a creature's place on the board.
 public static class Formation
 {
 	private const string DOWN = "FX_Battle_AttackDown";
 	private const int MAX_HAND = 7;
+	public const int COVER = 2;       // Form Up
 
 	// Who really takes a hit in battle that is aimed at this creature: a Royal Guard next to it, the healthier one of two.
 	public static CreatureScript Defender(CreatureScript target)
@@ -39,6 +41,8 @@ public static class Formation
 	// A destroyed creature's card goes to the discard pile, or to its owner's hand if a Mourner stands next to it.
 	public static void Bury(GameState game, CreatureScript dead)
 	{
+		game.FallenSince[0]++;
+		game.FallenSince[1]++;
 		CreatureScript mourner = dead.CurrentLane.AdjacentLanes.Where(lane => lane != null && lane.HasCreature()).Select(lane => lane.GetCreature())
 			.FirstOrDefault(creature => creature.Mourning && creature.Health > 0);
 		if (mourner == null || game.GetCardsInHand(dead.Owner) >= MAX_HAND)
@@ -56,8 +60,60 @@ public static class Formation
 		return (damage + 1) / 2;
 	}
 
+	// Form Up. A hit that would do something always does at least 1.
+	public static int Cover(int damage)
+	{
+		return Buildings.Mead(damage, COVER);
+	}
+
+	// Another lane of its own side, on the board only: its model stays where it is.
+	public static void Place(CreatureScript creature, Lane to)
+	{
+		creature.CurrentLane.Scripts[(int)CardType.Creature] = null;
+		creature.CurrentLane = to;
+		to.Scripts[(int)CardType.Creature] = creature;
+	}
+
+	// The same with its model, which rises anew in the other lane. It has not been played, so nothing greets it.
+	public static void Move(CreatureScript creature, Lane to)
+	{
+		Lane from = creature.CurrentLane;
+		Place(creature, to);
+		if (CWFloopActionManager.Instant)
+		{
+			return;
+		}
+		CreatureManagerScript models = creature.GameInstance.CreatureManager;
+		UnityEngine.Vector3 way = models.Spawn_Points[(int)creature.Owner, to.Index, 0].position - models.Spawn_Points[(int)creature.Owner, from.Index, 0].position;
+		foreach (UnityEngine.GameObject effect in creature.FXList.Values.Where(effect => effect != null))
+		{
+			effect.transform.position += way;
+		}
+		models.RemoveInstance((int)creature.Owner, from.Index, CardType.Creature);
+		creature.Risen = true;
+		models.Summon((int)creature.Owner, to.Index, creature.Data.Form, creature);
+		Mounts.ShowFallen(creature);
+		GearTag.Watch(creature);
+	}
+
+	// Back to its owner's hand, or to the discard pile when that is full.
+	public static void ReturnToHand(CardScript card)
+	{
+		GameState game = card.GameInstance;
+		game.RemoveCardFromPlay(card.Owner, card.CurrentLane.Index, card.Data.Form.Type);
+		if (game.GetCardsInHand(card.Owner) < MAX_HAND)
+		{
+			game.PlaceCardInHand(card.Owner, card.Data);
+		}
+		else
+		{
+			game.DiscardCard(card.Owner, card.Data);
+		}
+	}
+
 	public static void StartTurn(GameState game, PlayerType player)
 	{
+		game.FormedUp[(int)player] = false;
 		game.DoubleWall[(int)player] = false;
 		game.DoubleBombs[(int)player] = false;
 		foreach (Lane lane in game.GetLanes(player))
