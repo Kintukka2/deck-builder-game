@@ -4,7 +4,7 @@ using System.Linq;
 
 // Draws the map of a run: several paths from the first row up to the boss that join and split but never cross.
 //   row 0      a battle on every path
-//   rows 1-4   battles, elites and armories
+//   rows 1-4   battles, elites, and at most one armory and one stable per path; at least one stable in all
 //   row 5      the camp, where every path meets before the boss
 //   row 6      the boss
 // Every path has four to six fights including the boss.
@@ -16,9 +16,21 @@ public static class RunMap
 	private const int CAMP_ROW = ROWS - 2;
 	private const int FIRST_ELITE_ROW = 2;
 	private const int ELITE_CHANCE = 30;       // percent
-	private const int ARMORY_CHANCE = 25;
+	private const int ARMORY_CHANCE = 20;
+	private const int STABLE_CHANCE = 20;
 
 	public static List<RunNode> Create(Random random, LandscapeType player)
+	{
+		List<RunNode> map;
+		do
+		{
+			map = Draw(random, player);
+		}
+		while (!map.Any(node => node.Stop == RunStop.Stable));
+		return map;
+	}
+
+	private static List<RunNode> Draw(Random random, LandscapeType player)
 	{
 		var grid = new RunNode[ROWS, COLUMNS];
 		var links = new HashSet<Link>();
@@ -86,7 +98,7 @@ public static class RunMap
 		}
 	}
 
-	// Decides what is at each stop. Never two elites or two armories in a row on a path, and stops you
+	// Decides what is at each stop. Never two elites in a row on a path, and stops you
 	// choose between are never the same: another kind of stop, or another nation to fight.
 	private static void Fill(List<RunNode> map, Random random, LandscapeType player)
 	{
@@ -106,10 +118,11 @@ public static class RunMap
 			else if (node.Row > 0)
 			{
 				int roll = random.Next(100);
-				RunStop wish = (roll < ELITE_CHANCE) ? RunStop.Elite : ((roll < ELITE_CHANCE + ARMORY_CHANCE) ? RunStop.Armory : RunStop.Battle);
+				RunStop wish = (roll < ELITE_CHANCE) ? RunStop.Elite : ((roll < ELITE_CHANCE + ARMORY_CHANCE) ? RunStop.Armory
+					: ((roll < ELITE_CHANCE + ARMORY_CHANCE + STABLE_CHANCE) ? RunStop.Stable : RunStop.Battle));
 				bool tooEarly = wish == RunStop.Elite && node.Row < FIRST_ELITE_ROW;
-				// One armory per path keeps the number of fights up.
-				bool repeated = (wish == RunStop.Elite) ? before.Any(b => b.Stop == wish) : (wish == RunStop.Armory && ArmoryBehind(map, i));
+				// One armory and one stable per path keeps the number of fights up.
+				bool repeated = (wish == RunStop.Elite) ? before.Any(b => b.Stop == wish) : (wish != RunStop.Battle && Behind(map, i, wish));
 				node.Stop = (tooEarly || repeated) ? RunStop.Battle : wish;
 			}
 			if (node.IsFight)
@@ -122,11 +135,11 @@ public static class RunMap
 				node.Enemy = free[random.Next(free.Length)];
 			}
 		}
-		// Two armories side by side would be no choice at all.
+		// Two armories or two stables side by side would be no choice at all.
 		foreach (RunNode node in map)
 		{
-			List<RunNode> armories = node.Next.Select(n => map[n]).Where(next => next.Stop == RunStop.Armory).ToList();
-			foreach (RunNode extra in armories.Skip(1))
+			var same = node.Next.Select(n => map[n]).Where(next => next.Stop == RunStop.Armory || next.Stop == RunStop.Stable).GroupBy(next => next.Stop);
+			foreach (RunNode extra in same.SelectMany(kind => kind.Skip(1)).ToList())
 			{
 				extra.Stop = RunStop.Battle;
 				List<LandscapeType> taken = map.Where(other => other.Row == extra.Row).Select(other => other.Enemy).ToList();
@@ -136,8 +149,8 @@ public static class RunMap
 		}
 	}
 
-	private static bool ArmoryBehind(List<RunNode> map, int index)
+	private static bool Behind(List<RunNode> map, int index, RunStop stop)
 	{
-		return Enumerable.Range(0, map.Count).Any(i => map[i].Next.Contains(index) && (map[i].Stop == RunStop.Armory || ArmoryBehind(map, i)));
+		return Enumerable.Range(0, map.Count).Any(i => map[i].Next.Contains(index) && (map[i].Stop == stop || Behind(map, i, stop)));
 	}
 }

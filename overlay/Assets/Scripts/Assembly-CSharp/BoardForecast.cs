@@ -29,6 +29,7 @@ public static class BoardForecast
 		public bool Mounted;
 		public int FallenAttack;        // once the mount or rider is gone
 		public int FallenDefense;
+		public Steed Steed;
 		public Gear Gear;
 		public int GearValue;
 		public float Crit;
@@ -53,27 +54,38 @@ public static class BoardForecast
 			Attack = item.ATK,
 			Defense = item.DEF,
 			Health = item.DEF,
-			UndyingUsed = game.UndyingUsed[(int)player] || item.Form.Mount != Mount.None,
-			Mounted = item.Form.Mount != Mount.None,
-			FallenAttack = Mounts.Survivor(item.Form.Mount, item.ATK),
-			FallenDefense = Mounts.Survivor(item.Form.Mount, item.DEF)
+			UndyingUsed = game.UndyingUsed[(int)player] || Mounts.KindOf(item) != Mount.None,
+			Mounted = Mounts.KindOf(item) != Mount.None,
+			FallenAttack = Mounts.Survivor(Mounts.KindOf(item), item.OwnATK),
+			FallenDefense = Mounts.Survivor(Mounts.KindOf(item), item.OwnDEF),
+			Steed = (item.Saddled == null) ? Steed.None : item.Saddled.Steed
 		};
 		int[] magic = new int[2];
 		magic[(int)player] = -item.Form.DetermineCost(player);
 		return Judge(game, (int)player, board, null, new int[2], magic);
 	}
 
-	// As if the creature in this lane wore this gear.
+	// As if the creature in this lane wore this gear, or rode this mount.
 	public static int ScoreGear(GameState game, PlayerType player, CardItem gear, Lane lane)
 	{
 		Fighter[,] board = Read(game);
 		CreatureScript wearer = lane.GetCreature();
-		CardItem worn = wearer.GearCard;
-		bool used = wearer.NetUsed;
-		wearer.GearCard = gear;
-		wearer.NetUsed = false;
+		CardItem worn = wearer.GearCard, ridden = wearer.SteedCard;
+		bool used = wearer.NetUsed, onFoot = wearer.OnFoot;
+		if (gear.Form.Steed != Steed.None)
+		{
+			wearer.SteedCard = gear;
+			wearer.OnFoot = false;
+		}
+		else
+		{
+			wearer.GearCard = gear;
+			wearer.NetUsed = false;
+		}
 		board[(int)player, lane.Index] = Read(wearer);
 		wearer.GearCard = worn;
+		wearer.SteedCard = ridden;
+		wearer.OnFoot = onFoot;
 		wearer.NetUsed = used;
 		int[] magic = new int[2];
 		magic[(int)player] = -gear.Form.DetermineCost(player);
@@ -90,7 +102,7 @@ public static class BoardForecast
 			for (int i = 0; i < 4; i++)
 			{
 				// Read every wall before anyone falls: the port deals damage to all targets of one effect.
-				damage[side, i] = (mods[side, i].DEF < 0) ? Wall(-mods[side, i].DEF, Allies(board, side, i)) : -mods[side, i].DEF;
+				damage[side, i] = (mods[side, i].DEF < 0) ? Soften(board, -mods[side, i].DEF, side, i) : -mods[side, i].DEF;
 			}
 		}
 		for (int side = 0; side < 2; side++)
@@ -151,7 +163,8 @@ public static class BoardForecast
 
 	private static Fighter Read(CreatureScript creature)
 	{
-		Mount mount = creature.Data.Form.Mount;
+		Mount mount = Mounts.KindOf(creature);
+		CardForm riding = Mounts.Riding(creature);
 		return new Fighter
 		{
 			Present = true,
@@ -162,8 +175,9 @@ public static class BoardForecast
 			HasAttacked = creature.HasAttacked,
 			UndyingUsed = creature.GameInstance.UndyingUsed[(int)creature.Owner] || mount != Mount.None,
 			Mounted = Mounts.Ready(creature),
-			FallenAttack = Math.Max(0, (int)((Mounts.Survivor(mount, creature.Data.ATK) + creature.ATKMod) * creature.ATKFactor)),
-			FallenDefense = Math.Max(1, (int)((Mounts.Survivor(mount, creature.Data.DEF) + creature.DEFMod) * creature.DEFFactor)),
+			FallenAttack = Math.Max(0, (int)((Mounts.Survivor(mount, creature.Data.OwnATK) + creature.ATKMod) * creature.ATKFactor)),
+			FallenDefense = Math.Max(1, (int)((Mounts.Survivor(mount, creature.Data.OwnDEF) + creature.DEFMod) * creature.DEFFactor)),
+			Steed = (riding == null) ? Steed.None : riding.Steed,
 			Gear = creature.Gear,
 			GearValue = (creature.GearCard == null) ? 0 : creature.GearCard.Val1,
 			Crit = Gears.CritBonus(creature),
@@ -239,7 +253,7 @@ public static class BoardForecast
 
 	private static int Hit(Fighter[,] board, int side, int lane, int foe, int foeLane)
 	{
-		return Wall(Strike(board, side, lane, board[foe, foeLane].Nation), Allies(board, foe, foeLane));
+		return Soften(board, Strike(board, side, lane, board[foe, foeLane].Nation), foe, foeLane);
 	}
 
 	// Damage on average, with the attacker's crits and the target's dodges.
@@ -302,7 +316,7 @@ public static class BoardForecast
 		}
 		if (board[foe, foeLane].Gear == Gear.SpikedBarding)
 		{
-			Hurt(board, side, lane, Wall(board[foe, foeLane].GearValue, Allies(board, side, lane)));
+			Hurt(board, side, lane, Soften(board, board[foe, foeLane].GearValue, side, lane));
 		}
 		Drain(board, side, lane, dealt);
 	}
@@ -321,6 +335,7 @@ public static class BoardForecast
 		if (board[side, lane].Mounted)
 		{
 			board[side, lane].Mounted = false;
+			board[side, lane].Steed = Steed.None;
 			board[side, lane].Poison = 0;
 			board[side, lane].Attack = board[side, lane].FallenAttack;
 			board[side, lane].Health = board[side, lane].Defense = board[side, lane].FallenDefense;
@@ -333,8 +348,11 @@ public static class BoardForecast
 		}
 	}
 
-	private static int Wall(int damage, int allies)
+	// What is left of damage to this creature after an Ankylosaur's hide and the Shield Wall.
+	private static int Soften(Fighter[,] board, int damage, int side, int lane)
 	{
+		int allies = Allies(board, side, lane);
+		damage = (board[side, lane].Steed == Steed.Ankylosaur) ? Mounts.Hide(damage) : damage;
 		return (allies == 0) ? damage : NationTraits.WallDamage(damage, allies);
 	}
 
@@ -368,6 +386,10 @@ public static class BoardForecast
 				if (Traits && NationTraits.Has(attacker.Nation, Faction.Cotton))
 				{
 					hero[foe] -= NationTraits.BOMB_DAMAGE;
+				}
+				if (attacker.Steed == Steed.Pterosaur)
+				{
+					hero[foe] -= Mounts.DIVE;
 				}
 				UseGear(board, side, lane, foe, 3 - lane, dealt);
 			}

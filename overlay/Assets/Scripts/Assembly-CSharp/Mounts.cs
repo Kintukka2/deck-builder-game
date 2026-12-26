@@ -10,8 +10,24 @@ public enum Mount
 	Beast       // Pale Covenant: the rider dies, the beast fights on but can't floop
 }
 
+// Mount cards: played on a creature they give it a second life and something extra while it rides. They also
+// put a rider that lost its mount back in the saddle. At a Stablemaster a creature gets one for the whole run.
+// Which card is which, its attack (val1), health (val2) and text are data: patches/013-stables.sh.
+public enum Steed
+{
+	None,
+	Raptor,             // attack
+	Triceratops,        // health
+	Ankylosaur,         // every attack does HIDE less
+	Pterosaur,          // fighting a creature also hits the enemy hero for DIVE
+	Tyrannosaur         // both, a lot
+}
+
 public static class Mounts
 {
+	public const int HIDE = 2;
+	public const int DIVE = 2;
+
 	private const float RIDER_SHARE = 1f / 3f;     // of the card's attack and health
 	private const float BEAST_SHARE = 0.5f;
 	private const float RIDER_SIZE = 0.6f;
@@ -36,9 +52,108 @@ public static class Mounts
 		return (stat <= 0) ? stat : Math.Max(1, Mathf.FloorToInt(stat * (mount == Mount.Beast ? BEAST_SHARE : RIDER_SHARE) + 0.5f));
 	}
 
+	public static string DescribeSaddle(CardItem card)
+	{
+		return (card.Saddled == null) ? string.Empty : "\nRides a " + card.Saddled.Name + " for good.";
+	}
+
+	// Beasts of the Pale Covenant are mounts themselves.
+	public static bool CanRide(CardForm card)
+	{
+		return card.Type == CardType.Creature && card.Mount != Mount.Beast;
+	}
+
+	// What this creature is, or was before its mount fell.
+	public static Mount KindOf(CreatureScript creature)
+	{
+		return (creature.SteedCard != null) ? Mount.Rider : KindOf(creature.Data);
+	}
+
+	public static Mount KindOf(CardItem card)
+	{
+		return (card.Saddled != null) ? Mount.Rider : card.Form.Mount;
+	}
+
+	// The mount card it rides now: one played on it goes before one it was given for good.
+	public static CardForm Riding(CreatureScript creature)
+	{
+		return creature.OnFoot ? null : ((creature.SteedCard != null) ? creature.SteedCard.Form : creature.Data.Saddled);
+	}
+
+	public static bool Rides(CreatureScript creature, Steed steed)
+	{
+		CardForm riding = (creature == null) ? null : Riding(creature);
+		return riding != null && riding.Steed == steed;
+	}
+
+	public static int BaseATK(CreatureScript creature)
+	{
+		CardForm riding = Riding(creature);
+		return creature.OnFoot ? Survivor(KindOf(creature), creature.Data.OwnATK) : creature.Data.OwnATK + ((riding == null) ? 0 : riding.BaseVal1);
+	}
+
+	public static int BaseDEF(CreatureScript creature)
+	{
+		CardForm riding = Riding(creature);
+		return creature.OnFoot ? Survivor(KindOf(creature), creature.Data.OwnDEF) : creature.Data.OwnDEF + ((riding == null) ? 0 : riding.BaseVal2);
+	}
+
 	public static bool Ready(CreatureScript creature)
 	{
-		return creature.Data.Form.Mount != Mount.None && !creature.OnFoot;
+		return KindOf(creature) != Mount.None && !creature.OnFoot;
+	}
+
+	// Plays a mount card on a creature. Its wounds stay.
+	public static void Saddle(CreatureScript creature, CardItem steed)
+	{
+		// Playing a card discards it at once, but this one is in play now.
+		creature.GameInstance.RemoveCardFromDiscardPile(creature.Owner, steed);
+		Drop(creature);
+		bool fell = creature.OnFoot;
+		creature.SteedCard = steed;
+		creature.OnFoot = false;
+		// Changing to a frailer mount can't kill.
+		creature.Damage = Math.Max(0, Math.Min(creature.Damage, creature.DEF - 1));
+		if (fell)
+		{
+			MountFallen.StandUp(creature);
+		}
+		GearTag.Watch(creature);
+		NationTraits.Report(creature, fell ? "Back in the saddle!" : steed.Form.Name, string.Empty, "FX_Battle_AttackUp");
+	}
+
+	// The played mount leaves its rider: back to its owner's hand, like gear.
+	public static void Drop(CreatureScript creature)
+	{
+		if (creature == null || creature.SteedCard == null)
+		{
+			return;
+		}
+		CardItem steed = creature.SteedCard;
+		creature.SteedCard = null;
+		Gears.Return(creature, steed);
+	}
+
+	// Turned into something that can't ride.
+	public static void Unhorse(CreatureScript creature)
+	{
+		creature.OnFoot = KindOf(creature) != Mount.None;
+		LoseSteed(creature);
+	}
+
+	private static void LoseSteed(CreatureScript creature)
+	{
+		if (creature.SteedCard != null)
+		{
+			creature.GameInstance.DiscardCard(creature.Owner, creature.SteedCard);
+			creature.SteedCard = null;
+		}
+	}
+
+	// Ankylosaur. An attack that would do something always does at least 1.
+	public static int Hide(int amount)
+	{
+		return (amount <= 1) ? amount : Math.Max(1, amount - HIDE);
 	}
 
 	// Bonuses, penalties and gear carry over to the survivor; damage and poison don't, and left-over damage is lost.
@@ -48,7 +163,9 @@ public static class Mounts
 		{
 			return false;
 		}
+		bool beast = KindOf(creature) == Mount.Beast;
 		creature.OnFoot = true;
+		LoseSteed(creature);
 		creature.Damage = 0;
 		creature.Poison = 0;
 		if (creature.DEF < 1)
@@ -56,7 +173,6 @@ public static class Mounts
 			creature.DEFMod = 1 - creature.BaseDEF;
 			creature.DEFFactor = 1f;
 		}
-		bool beast = creature.Data.Form.Mount == Mount.Beast;
 		if (beast)
 		{
 			creature.FloopDisabled = true;
@@ -110,6 +226,22 @@ public class MountFallen : MonoBehaviour
 		{
 			CWCreatureStatsFloorDisplay display = (player == (int)PlayerType.User) ? panels.P1FloorDisplays[lane] : panels.P2FloorDisplays[lane];
 			display.floopButton.GetComponent<CWFloopButtonTextureController>().SetButtonColor(color);
+		}
+	}
+
+	// Back on a mount: full size again.
+	public static void StandUp(CreatureScript creature)
+	{
+		CreatureManagerScript creatures = CreatureManagerScript.GetInstance();
+		GameObject model = (creatures == null) ? null : creatures.Instances[(int)creature.Owner, creature.CurrentLane.Index, 0];
+		if (model == null)
+		{
+			return;
+		}
+		Restore(model, (int)creature.Owner, creature.CurrentLane.Index);
+		if (creature.FloopDisabled)
+		{
+			ColorFloopButton((int)creature.Owner, creature.CurrentLane.Index, FloopButtonColor.Red);
 		}
 	}
 

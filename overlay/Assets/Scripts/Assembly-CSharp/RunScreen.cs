@@ -6,7 +6,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 // The Expedition: a roguelite mode next to the campaign. This is everything the player sees of it outside
-// battle: choosing a nation, the map, rewards, the camp and the end. The rules are in RunRules.
+// battle: choosing a nation, the map, rewards, the camp, the end and the chests. The rules are in RunRules.
 public class RunScreen : MonoBehaviour
 {
 	private const float WIDTH = 1280f;
@@ -25,6 +25,8 @@ public class RunScreen : MonoBehaviour
 	private LandscapeType picked = LandscapeType.Plains;
 	private bool surrender;             // "Give up" was clicked once
 	private int looking = -1;           // the stop shown beside the map
+
+	private static readonly Color Stall = new Color(0.78f, 0.6f, 0.42f);
 
 	public bool IsOpen { get; private set; }
 
@@ -197,7 +199,9 @@ public class RunScreen : MonoBehaviour
 			}
 			Image banner = RunWidgets.Box(root, "Nation " + nation, x, y, 278f, 148f, RunWidgets.NationColor(nation));
 			RunWidgets.Label(banner.transform, nation.NationName(), 0f, 42f, 260f, 40f, 28, RunWidgets.Ink);
-			RunWidgets.Label(banner.transform, NationTraits.Describe((Faction)nation), 0f, -24f, 250f, 76f, 20, RunWidgets.Ink);
+			int wins = RunRecord.Current.Wins[(int)nation];
+			RunWidgets.Label(banner.transform, NationTraits.Describe((Faction)nation), 0f, -16f, 250f, 64f, 20, RunWidgets.Ink);
+			RunWidgets.Label(banner.transform, (wins == 0) ? string.Empty : "Won " + wins + ((wins == 1) ? " time" : " times"), 0f, -60f, 250f, 20f, 17, RunWidgets.Ink);
 			RunWidgets.Clickable(banner, () => { picked = nation; Show(); });
 		}
 		Image box = RunWidgets.Box(root, "Rules", 0f, -150f, 1180f, 200f, RunWidgets.Parchment);
@@ -213,6 +217,47 @@ public class RunScreen : MonoBehaviour
 			Next();
 		});
 		RunWidgets.Push(root, "Close", "Back", -150f, -305f, 200f, 66f, RunWidgets.Faded, Close);
+		ShowChestButton(root, 430f, -305f);
+	}
+
+	private void ShowChestButton(Transform root, float x, float y)
+	{
+		int chests = RunRecord.Current.Chests.Count;
+		if (chests > 0)
+		{
+			RunWidgets.Push(root, "Chests", (chests == 1) ? "Open your chest" : "Open a chest (" + chests + ")", x, y, 290f, 66f, RunWidgets.Gold, ShowChest);
+		}
+	}
+
+	private void ShowChest()
+	{
+		RunChest chest = RunRecord.Current.Chests.Last();
+		string title = chest.Tier + " chest of the " + chest.Nation.NationName();
+		if (!RunRecord.Fits(chest))
+		{
+			PlayerInfoScript info = PlayerInfoScript.GetInstance();
+			Transform full = NewPage("Full", title);
+			RunWidgets.Label(full, "This chest holds " + RunRules.CardsIn(chest).Count + " cards, but your card box is nearly full (" + info.DeckManager.CardCount() + " of " + info.MaxInventory
+				+ ").\n\nSell cards in the deck menu to make room. The chest waits for you here.", 0f, 40f, 760f, 240f, 27, Color.white);
+			RunWidgets.Push(full, "Back", "Back", 0f, -220f, 220f, 66f, RunWidgets.Faded, Show);
+			return;
+		}
+		LeaderItem commander;
+		List<CardItem> cards = RunRecord.Open(chest, out commander);
+		Transform root = NewPage("Chest", title);
+		for (int i = 0; i < cards.Count; i++)
+		{
+			Image face = RunWidgets.Card(root, "Found " + i, cards[i], (i - (cards.Count - 1) / 2f) * 295f, 45f, 1.3f, null);
+			face.gameObject.AddComponent<RunReveal>().Delay = 0.3f + i * 0.45f;
+		}
+		string news = "Added to your collection.";
+		if (commander != null)
+		{
+			news += "\nNew commander for your campaign decks: " + commander.Form.Name + ".";
+		}
+		RunWidgets.Label(root, news, 0f, -215f, 1100f, 70f, 25, RunWidgets.Gold);
+		RunWidgets.Push(root, "Back", "Done", -160f, -305f, 220f, 66f, RunWidgets.Moss, Show);
+		ShowChestButton(root, 160f, -305f);
 	}
 
 	private static Vector2 Spot(RunNode node)
@@ -255,6 +300,8 @@ public class RunScreen : MonoBehaviour
 				Run.End = RunEnd.GaveUp;
 				surrender = false;
 				Next();
+				RunRecord.Finish(Run);
+				Show();
 				return;
 			}
 			surrender = true;
@@ -272,7 +319,7 @@ public class RunScreen : MonoBehaviour
 		{
 			RunWidgets.Box(root, "Open", spot.x, spot.y, size + 16f, size + 16f, (index == looking) ? RunWidgets.Blood : RunWidgets.Gold, true);
 		}
-		Color color = node.IsFight ? RunWidgets.NationColor(node.Enemy) : ((node.Stop == RunStop.Camp) ? new Color(0.95f, 0.6f, 0.25f) : new Color(0.7f, 0.72f, 0.76f));
+		Color color = node.IsFight ? RunWidgets.NationColor(node.Enemy) : ((node.Stop == RunStop.Camp) ? new Color(0.95f, 0.6f, 0.25f) : ((node.Stop == RunStop.Stable) ? Stall : new Color(0.7f, 0.72f, 0.76f)));
 		RunWidgets.Box(root, "Edge", spot.x, spot.y, size + 6f, size + 6f, RunWidgets.Ink, true);
 		Image button = RunWidgets.Box(root, "Stop " + index, spot.x, spot.y, size, size, done ? Color.Lerp(color, RunWidgets.Faded, 0.7f) : color, true);
 		RunWidgets.Label(button.transform, done ? "Done" : node.Stop.ToString(), 0f, 0f, size - 8f, 34f, 20, RunWidgets.Ink);
@@ -310,12 +357,14 @@ public class RunScreen : MonoBehaviour
 		{
 		case RunStop.Armory:
 			return "No fight here.\n\nTake one of three pieces of gear.";
+		case RunStop.Stable:
+			return "The Stablemaster. No fight here.\n\nChoose one of three mounts. Take it as a card to play when you need it, or give it to one creature for the rest of the expedition.";
 		case RunStop.Camp:
 			return "The last rest before the boss.\n\nHeal " + Run.MaxHealth * RunRules.REST_PERCENT / 100 + " health, or train a creature for good.";
 		}
-		string kind = (node.Stop == RunStop.Boss) ? "BOSS. Beat it to win the expedition." : ((node.Stop == RunStop.Elite) ? "ELITE. A harder fight against stronger creatures with gear." : "A battle.");
+		string kind = (node.Stop == RunStop.Boss) ? "BOSS. Beat it to win the expedition." : ((node.Stop == RunStop.Elite) ? "ELITE. A harder fight against stronger creatures with gear and a mount." : "A battle.");
 		string prize = (node.Stop == RunStop.Boss) ? string.Empty : ((node.Stop == RunStop.Elite)
-			? "\n\nReward: one of three cards, with a better chance of a rare one, and a piece of gear." : "\n\nReward: one of three cards.");
+			? "\n\nReward: one of three cards, with a better chance of a rare one, and gear or a mount." : "\n\nReward: one of three cards.");
 		return kind + "\nEnemy health: " + RunRules.EnemyHealth(node) + "\n\n" + NationTraits.Describe((Faction)node.Enemy) + "\n\n" + Matchup(node.Enemy) + prize;
 	}
 
@@ -340,7 +389,7 @@ public class RunScreen : MonoBehaviour
 	private void ShowStatus(Transform root)
 	{
 		RunWidgets.Label(root, "Health " + Run.Health + " / " + Run.MaxHealth, -510f, 326f, 200f, 40f, 26, Color.white);
-		RunWidgets.Push(root, "Deck", "Army (" + Run.Deck.Count + ")", 440f, 326f, 130f, 46f, RunWidgets.Moss, () => ShowDeck("Your army", null));
+		RunWidgets.Push(root, "Deck", "Army (" + Run.Deck.Count + ")", 440f, 326f, 130f, 46f, RunWidgets.Moss, () => ShowDeck("Your army"));
 		RunWidgets.Push(root, "Close", "Menu", 560f, 326f, 100f, 46f, RunWidgets.Faded, Close);
 	}
 
@@ -352,9 +401,30 @@ public class RunScreen : MonoBehaviour
 		for (int i = 0; i < offer.Cards.Count; i++)
 		{
 			string id = offer.Cards[i];
-			RunWidgets.Card(root, "Take " + i, new RunCard(id).ToCard(), -340f + i * 340f, 20f, 1.45f, () => { RunRules.Take(Run, id); Next(); });
+			RunWidgets.Card(root, "Take " + i, new RunCard(id).ToCard(), -340f + i * 340f, 20f, 1.45f, () =>
+			{
+				if (offer.Stable)
+				{
+					ShowMount(id);
+					return;
+				}
+				RunRules.Take(Run, id);
+				Next();
+			});
 		}
 		RunWidgets.Push(root, "Skip", "Take none", 0f, -290f, 220f, 60f, RunWidgets.Faded, () => { RunRules.Take(Run, null); Next(); });
+	}
+
+	private void ShowMount(string id)
+	{
+		CardItem mount = new RunCard(id).ToCard();
+		Transform root = NewPage("Mount", mount.Form.Name);
+		ShowStatus(root);
+		RunWidgets.Card(root, "Mount", mount, -400f, 10f, 1.45f, null);
+		RunWidgets.Push(root, "Take", "Take the card\n\nPlay it on any creature in a fight,\nalso to put a fallen rider\nback in the saddle", 0f, 10f, 360f, 300f, RunWidgets.Moss, () => { RunRules.Take(Run, id); Next(); });
+		RunWidgets.Push(root, "Saddle", "Saddle a creature\n\nIt rides this mount from now on,\nin every fight, for no extra magic", 400f, 10f, 360f, 300f, RunWidgets.Blood, () =>
+			ShowDeck("Who gets the " + mount.Form.Name + "?", RunRules.CanSaddle, card => card.Saddled = mount.Form, card => { RunRules.Saddle(Run, id, card); Next(); }));
+		RunWidgets.Push(root, "Back", "Back", 0f, -290f, 220f, 60f, RunWidgets.Faded, Show);
 	}
 
 	private void ShowCamp()
@@ -363,14 +433,14 @@ public class RunScreen : MonoBehaviour
 		ShowStatus(root);
 		RunWidgets.Push(root, "Rest", "Rest\n\nHeal " + RunRules.RestAmount(Run) + " health", -230f, 0f, 380f, 260f, RunWidgets.Moss, () => { RunRules.Rest(Run); Next(); });
 		RunWidgets.Push(root, "Train", "Train\n\nOne creature gets 30%\nmore attack and health", 230f, 0f, 380f, 260f, RunWidgets.Blood, () =>
-			ShowDeck("Choose a creature to train", card => { RunRules.Train(Run, card); Next(); }));
+			ShowDeck("Choose a creature to train", RunRules.CanTrain, card => card.Trained = true, card => { RunRules.Train(Run, card); Next(); }));
 	}
 
-	// The whole deck. With an action, only creatures that can still be trained, each shown as it would become.
-	private void ShowDeck(string title, Action<RunCard> choose)
+	// The whole deck, or the cards that fit to choose one from, each shown as it would become.
+	private void ShowDeck(string title, Func<RunCard, bool> fits = null, Action<CardItem> preview = null, Action<RunCard> choose = null)
 	{
 		Transform root = NewPage("Army", title);
-		List<RunCard> cards = Run.Deck.Where(card => choose == null || RunRules.CanTrain(card)).OrderBy(card => card.ToCard().Form.Cost).ThenBy(card => card.Id).ToList();
+		List<RunCard> cards = Run.Deck.Where(card => fits == null || fits(card)).OrderBy(card => card.ToCard().Form.Cost).ThenBy(card => card.Id).ToList();
 		int columns = Mathf.Max(6, Mathf.CeilToInt(cards.Count / 2f));
 		int rows = 2;
 		if (cards.Count > 16)
@@ -384,7 +454,10 @@ public class RunScreen : MonoBehaviour
 		{
 			RunCard card = cards[i];
 			CardItem shown = card.ToCard();
-			shown.Trained |= choose != null;
+			if (preview != null)
+			{
+				preview(shown);
+			}
 			float x = (i % columns - (columns - 1) / 2f) * stepX, y = 10f + ((rows - 1) / 2f - i / columns) * stepY;
 			RunWidgets.Card(root, "Card " + i, shown, x, y, scale, (choose == null) ? (Action)null : () => choose(card));
 		}
@@ -400,7 +473,33 @@ public class RunScreen : MonoBehaviour
 		string last = (Run.End == RunEnd.Lost) ? "\nFell to the " + Run.Here.Enemy.NationName() : string.Empty;
 		RunWidgets.Label(box.transform, Run.Nation.NationName() + "\nFights won: " + Run.FightsWon + "     Cards: " + Run.Deck.Count + (won ? "     Health left: " + Run.Health : string.Empty) + "\n\n" + beaten + last, 0f, 0f, 660f, 290f, 25, RunWidgets.Ink);
 		RunWidgets.Push(root, "Again", "New expedition", 170f, -220f, 300f, 70f, RunWidgets.Blood, () => { RunState.Forget(); Show(); });
-		RunWidgets.Push(root, "Deck", "See the army", -150f, -220f, 260f, 70f, RunWidgets.Moss, () => ShowDeck("The army that marched", null));
+		RunWidgets.Push(root, "Deck", "See the army", -150f, -220f, 260f, 70f, RunWidgets.Moss, () => ShowDeck("The army that marched"));
+		ShowChestButton(root, 0f, 235f);
 		RunWidgets.Push(root, "Close", "Menu", 0f, -305f, 200f, 56f, RunWidgets.Faded, () => { RunState.Forget(); Close(); });
+	}
+}
+
+// A card out of a chest: pops up after its turn has come.
+public class RunReveal : MonoBehaviour
+{
+	private const float TIME = 0.3f;
+
+	public float Delay;
+
+	private Vector3 size;
+	private float age;
+
+	private void Awake()
+	{
+		size = transform.localScale;
+		transform.localScale = Vector3.zero;
+	}
+
+	private void Update()
+	{
+		age += Time.unscaledDeltaTime;
+		float t = Mathf.Clamp01((age - Delay) / TIME);
+		// Grows a little too far, then settles.
+		transform.localScale = size * (t + Mathf.Sin(t * Mathf.PI) * 0.15f);
 	}
 }

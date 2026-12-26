@@ -121,6 +121,7 @@ public class RunBattle : MonoBehaviour
 			RunRules.Lose(run);
 		}
 		run.Save();
+		RunRecord.Finish(run);
 		yield return new WaitForSeconds(won ? WIN_PAUSE : LOSE_PAUSE);
 		UICamera.useInputEnabler = false;
 		Time.timeScale = 1f;

@@ -99,7 +99,7 @@ public static class RunRules
 		}
 	}
 
-	// Later fights bring dearer creatures. Elites are a step ahead and wear gear, the boss even more.
+	// Later fights bring dearer creatures. Elites are a step ahead and have gear and a mount, the boss even more.
 	public static Deck EnemyDeck(RunState run, RunNode node)
 	{
 		Random random = RandomFor(run, node, 2);
@@ -121,6 +121,10 @@ public static class RunRules
 		{
 			deck.AddCard(new CardItem(piece));
 		}
+		foreach (CardForm mount in Shuffled(AllMounts(), random).Take(gear / 2))
+		{
+			deck.AddCard(new CardItem(mount));
+		}
 		return deck;
 	}
 
@@ -139,7 +143,13 @@ public static class RunRules
 		run.Visited.Add(index);
 		if (run.Here.Stop == RunStop.Armory)
 		{
-			run.Offers.Add(GearOffer(run, "The armory: take one"));
+			run.Offers.Add(OfferOf(run, "The armory: take one", AllGear(), 4));
+		}
+		else if (run.Here.Stop == RunStop.Stable)
+		{
+			RunOffer mounts = OfferOf(run, "The Stablemaster: choose a mount", AllMounts(), 5);
+			mounts.Stable = true;
+			run.Offers.Add(mounts);
 		}
 		else
 		{
@@ -161,7 +171,10 @@ public static class RunRules
 		run.Offers.Add(CardOffer(run, node));
 		if (node.Stop == RunStop.Elite)
 		{
-			run.Offers.Add(GearOffer(run, "Spoils of an elite: take one"));
+			// Two pieces of gear and a mount.
+			RunOffer spoils = OfferOf(run, "Spoils of an elite: take one", AllGear(), 4);
+			spoils.Cards[CHOICES - 1] = Pick(AllMounts(), RandomFor(run, node, 5)).ID;
+			run.Offers.Add(spoils);
 		}
 	}
 
@@ -183,6 +196,22 @@ public static class RunRules
 			}
 			run.Deck.Add(new RunCard(id));
 		}
+		run.Offers.RemoveAt(0);
+	}
+
+	public static bool CanSaddle(RunCard card)
+	{
+		return string.IsNullOrEmpty(card.Mount) && Mounts.CanRide(CardDataManager.Instance.GetCard(card.Id));
+	}
+
+	// At the Stablemaster: this creature rides the mount for the rest of the run, instead of taking the card.
+	public static void Saddle(RunState run, string mount, RunCard card)
+	{
+		if (!run.Offers[0].Stable || !run.Offers[0].Cards.Contains(mount) || !CanSaddle(card))
+		{
+			throw new ArgumentException(mount + " can't be given to " + card.Id);
+		}
+		card.Mount = mount;
 		run.Offers.RemoveAt(0);
 	}
 
@@ -257,10 +286,10 @@ public static class RunRules
 		return offer;
 	}
 
-	private static RunOffer GearOffer(RunState run, string title)
+	private static RunOffer OfferOf(RunState run, string title, List<CardForm> cards, int purpose)
 	{
 		var offer = new RunOffer { Title = title };
-		offer.Cards.AddRange(Shuffled(AllGear(), RandomFor(run, run.Here, 4)).Take(CHOICES).Select(gear => gear.ID));
+		offer.Cards.AddRange(Shuffled(cards, RandomFor(run, run.Here, purpose)).Take(CHOICES).Select(card => card.ID));
 		return offer;
 	}
 
@@ -282,6 +311,11 @@ public static class RunRules
 			&& (c.Type == CardType.Creature || c.Type == CardType.Spell || c.Type == CardType.Building)).OrderBy(c => c.ID, StringComparer.Ordinal);
 	}
 
+	private static List<CardForm> AllMounts()
+	{
+		return CardDataManager.Instance.GetCards(CardType.Spell).Where(c => c.Steed != Steed.None).OrderBy(c => c.ID, StringComparer.Ordinal).ToList();
+	}
+
 	private static List<CardForm> AllGear()
 	{
 		return CardDataManager.Instance.GetCards(CardType.Spell).Where(c => c.Gear != Gear.None).OrderBy(c => c.ID, StringComparer.Ordinal).ToList();
@@ -290,6 +324,61 @@ public static class RunRules
 	private static Random RandomFor(RunState run, RunNode node, int purpose)
 	{
 		return new Random(run.Seed * 31 + run.Map.IndexOf(node) * 7 + purpose);
+	}
+
+	// ---- the chest a run brings home ----
+
+	private const int ROYAL_CARDS = 4, WAR_CARDS = 3, SUPPLY_CARDS = 2;
+	private const int GOLD_CHANCE = 25;         // percent, for each creature in a Royal chest
+
+	// Won: Royal. Got as far as the camp: War. Won a fight: Supply. The Commander comes with a nation's first Royal chest.
+	public static RunChest ChestFor(RunState run)
+	{
+		if (run.FightsWon == 0)
+		{
+			return null;
+		}
+		bool camp = run.Visited.Any(i => run.Map[i].Stop == RunStop.Camp);
+		return new RunChest { Seed = run.Seed, Nation = run.Nation, Tier = (run.End == RunEnd.Won) ? RunChestTier.Royal : (camp ? RunChestTier.War : RunChestTier.Supply) };
+	}
+
+	// The first card is the best one: rare in a Royal chest, uncommon or better in a War chest. Those two also hold
+	// a mount or gear. The rest is like a reward after a fight.
+	public static List<string> CardsIn(RunChest chest)
+	{
+		var random = new Random(chest.Seed * 31 + 6);
+		bool royal = chest.Tier == RunChestTier.Royal, supply = chest.Tier == RunChestTier.Supply;
+		int size = royal ? ROYAL_CARDS : (supply ? SUPPLY_CARDS : WAR_CARDS);
+		var ids = new List<string>();
+		if (!supply)
+		{
+			ids.Add(Pick(Creatures(chest.Nation).Where(c => royal ? Tier(c) == 2 : Tier(c) >= 1), random).ID);
+			ids.Add(Pick(royal ? AllMounts() : AllMounts().Concat(AllGear()), random).ID);
+		}
+		while (ids.Count < size)
+		{
+			IEnumerable<CardForm> pool = (random.Next(100) < OWN_NATION) ? Creatures(chest.Nation) : Others();
+			int tier = (random.Next(100) < UNCOMMON) ? 1 : 0;
+			List<CardForm> fits = pool.Where(c => Tier(c) == tier && !ids.Contains(c.ID)).ToList();
+			if (fits.Count > 0)
+			{
+				ids.Add(Pick(fits, random).ID);
+			}
+		}
+		return royal ? ids.ConvertAll(id => (random.Next(100) < GOLD_CHANCE) ? Golden(id) : id) : ids;
+	}
+
+	// The gold version of a card, where the port has one.
+	private static string Golden(string id)
+	{
+		string gold = id.Replace("Creature_", "Creature_GL_");
+		CardForm form = CardDataManager.Instance.GetCard(gold, false);
+		return (form != null && form.Quality == Quality.Gold) ? gold : id;
+	}
+
+	public static string CommanderOf(LandscapeType nation)
+	{
+		return Commanders[nation];
 	}
 
 	private static T Pick<T>(IEnumerable<T> from, Random random)

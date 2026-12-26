@@ -196,9 +196,14 @@ public static class NationTraits
 		return allies;
 	}
 
-	// Shield Wall.
+	// Ankylosaur, then Shield Wall.
 	public static int ReduceDamage(CreatureScript defender, int amount)
 	{
+		if (Mounts.Rides(defender, Steed.Ankylosaur) && Mounts.Hide(amount) < amount)
+		{
+			Report(defender, "Thick hide", "-" + (amount - Mounts.Hide(amount)), DEFENSE_UP);
+			amount = Mounts.Hide(amount);
+		}
 		if (amount <= 1)
 		{
 			return amount;
@@ -248,6 +253,11 @@ public static class NationTraits
 		{
 			game.DealDamage(!attacker.Owner, BOMB_DAMAGE);
 			Report(attacker, "Bombing Run", "-" + BOMB_DAMAGE, null);
+		}
+		if (Mounts.Rides(attacker, Steed.Pterosaur) && attacker.ATK > 0)
+		{
+			game.DealDamage(!attacker.Owner, Mounts.DIVE);
+			Report(attacker, "Dive", "-" + Mounts.DIVE, null);
 		}
 		Gears.AfterFight(attacker, target);
 	}

@@ -170,7 +170,7 @@ public static class RunWidgets
 		Label(root, form.Cost.ToString(), -78f, 124f, 34f, 34f, 26, Color.white);
 		if (form.Type == CardType.Creature)
 		{
-			Color stat = card.Trained ? new Color(0.1f, 0.4f, 0.1f) : Ink;
+			Color stat = (card.Trained || card.Saddled != null) ? new Color(0.1f, 0.4f, 0.1f) : Ink;
 			Label(root, "Attack " + card.ATK, -48f, -125f, 92f, 24f, 18, stat);
 			Label(root, "Health " + card.DEF, 48f, -125f, 92f, 24f, 18, stat);
 		}

@@ -37,3 +37,16 @@ Assets/StreamingAssets/Blueprints/db_Spells.json
 Assets/Resources/ExpeditionFont.ttf
 Assets/Resources/ExpeditionFont.ttf.meta
 Assets/Scripts/Assembly-CSharp/CardItem.cs
+Assets/Scripts/Assembly-CSharp-firstpass/KFFNetwork2.cs
+Assets/Scripts/Assembly-CSharp-firstpass/Kochava.cs
+Assets/Scripts/Assembly-UnityScript-firstpass/KFFNetwork.cs
+Assets/Scripts/Assembly-CSharp/SessionManager.cs
+Assets/Scripts/Assembly-CSharp/PlayerInfoScript.cs
+Assets/Scripts/Assembly-CSharp/Game.cs
+Assets/Scripts/Assembly-CSharp/SLOTAtlasManager.cs
+Assets/Scripts/Assembly-CSharp/TFWebClient.cs
+Assets/Scripts/Assembly-CSharp/GuestAuth.cs
+Assets/Scripts/Assembly-CSharp/Session.cs
+Assets/Scripts/Assembly-CSharp/OptionsScript.cs
+Assets/Scripts/Assembly-CSharp/TFUtils.cs
+Assets/StreamingAssets/server_settings.json
