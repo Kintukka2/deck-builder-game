@@ -50,7 +50,7 @@ public static class CardText
 		}
 		Add(notes, "Gear", (form.Gear != Gear.None) ? GEAR : string.Empty);
 		Add(notes, "Mount", (form.Steed != Steed.None) ? MOUNT : string.Empty);
-		Add(notes, "Mounted", (form.Type == CardType.Spell && (form.RawDescription.Contains("Mounted") || form.RawDescription.Contains("its mount"))) ? MOUNTED : string.Empty);
+		Add(notes, "Mounted", (form.Mount == Mount.None && (form.RawDescription.Contains("Mounted") || form.RawDescription.Contains("its mount"))) ? MOUNTED : string.Empty);
 		Add(notes, "Poison", (form.Gear == Gear.VenomFang) ? POISON : string.Empty);
 		string flavor = Flavor(form);
 		if (flavor.Length > 0)

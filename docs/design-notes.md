@@ -342,7 +342,34 @@ uses the Corpse Stitcher, because half a creature is seldom worth a whole one to
 Playing them on screen turned up an original bug: opening a chest very quickly after your own attack made the enemy
 skip its turn. `patches/021-chest.patch` fixes it.
 
-Still original: the mercenary creatures, the spells and the buildings.
+### Mercenaries (`patches/022-mercenaries.sh`, `patches/022-mercenaries.patch`)
+
+Twelve creatures, each with a gold version, replace the 57 original mercenary cards. A mercenary plays in any lane, so it
+pays for that: no trait, and about a quarter less Attack and Defense than a nation's creature of the same cost.
+The effects named in brackets are new and in `MercenaryFloops.cs`; two of them reward a deck of several nations.
+
+| Card | Cost | Attack/Defense | Floop | Replaces |
+|---|---|---|---|---|
+| Hired Blade | 1 | 4/2 | (1) Deal 2 Damage to creature in opposing lane. | Ninja, TravelinSkeleton, XMAS_SnowMan |
+| Camp Cook | 1 | 1/5 | (1) Heal adjacent creatures 2 points. | Pig, SugarImp |
+| Smooth Talker | 1 | 2/4 | (2) Creature in opposing lane cannot use its Floop ability next turn. | IceIceBaby, Mouthball |
+| Old Campaigner | 2 | 5/8 | (1) Gain +1 Attack for each different nation among your creatures. (`ATKPerNation`) | FreezyJ, GreenSnakey, XMAS_ChadBear |
+| Bounty Hunter | 2 | 6/7 | (2) Deal 3 Damage to creature in opposing lane. If that destroys it, gain 2 Magic Points this turn. (`Bounty`) | DevilEye, WhiteNinja |
+| Field Barber | 2 | 2/11 | (1) Heal one of your creatures 4 points. | PeachDjini |
+| Egg Smuggler | 3 | 5/15 | (3) An adjacent creature becomes Mounted. (`HatchMount`) | Earl, FutureScholar, IceKnight |
+| Raptor Outrider, mounted | 3 | 9/11 | (2) Deal 4 Damage to any opposing creature. | FuriousChick, GhostNinja, GiantFoot |
+| Turncoat | 4 | 9/17 | (3) Swap Attack with creature in opposing lane. (`SwapATK`) | Phyllis, Quadurai, HW_PolterClops |
+| Siege Crew, mounted | 4 | 12/14 | (3) Deal 4 Damage to creature in opposing lane and its adjacent creatures. | Pickler, Rocktopus, XMAS_RainbowGnome |
+| Free Company Captain | 5 | 11/25 | (4) Your creatures gain +1 Attack and +1 Defense for each different nation among them. (`BonusPerNation`) | PorcelainGuardian, TheMariachi, HW_UniKnight, GL_FisherFish |
+| Unpaid Tyrannosaur, mounted | 5 | 18/17 | (1) Spend all your Magic Points. Deal 2 Damage to creature in opposing lane for each. (`SpendMagicDamage`) | TheDrooler, XMAS_Paladim, GL_BrainGooey |
+
+- Mercenaries themselves do not count as a nation.
+- A creature that got its mount from the Egg Smuggler shows "Hatchling". Its mount works like any other: when it is
+  destroyed, the rider fights on.
+- Gold cards become gold cards; the holiday cards, which had no plain version, become gold as well.
+- A save with original mercenaries is copied to `game.before-mercenaries.json` before it is converted.
+
+Still original: the spells and the buildings.
 
 ## Battle rules (from Card Wars, to adapt)
 

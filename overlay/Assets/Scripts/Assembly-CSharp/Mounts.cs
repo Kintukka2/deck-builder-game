@@ -66,7 +66,7 @@ public static class Mounts
 	// What this creature is, or was before its mount fell.
 	public static Mount KindOf(CreatureScript creature)
 	{
-		return (creature.SteedCard != null) ? Mount.Rider : KindOf(creature.Data);
+		return (creature.SteedCard != null || creature.Hatched) ? Mount.Rider : KindOf(creature.Data);
 	}
 
 	public static Mount KindOf(CardItem card)
@@ -120,6 +120,26 @@ public static class Mounts
 		}
 		GearTag.Watch(creature);
 		NationTraits.Report(creature, fell ? "Back in the saddle!" : steed.Form.Name, string.Empty, "FX_Battle_AttackUp");
+	}
+
+	// A mount of its own, without a card (Egg Smuggler). Its wounds stay, and so do its Attack and Defense.
+	public static void Hatch(CreatureScript creature)
+	{
+		bool fell = creature.OnFoot;
+		creature.Hatched = true;
+		creature.OnFoot = false;
+		if (fell)
+		{
+			MountFallen.StandUp(creature);
+		}
+		GearTag.Watch(creature);
+		NationTraits.Report(creature, fell ? "Back in the saddle!" : "Mounted", string.Empty, "FX_Battle_AttackUp");
+	}
+
+	// What it rides now, by name, or null.
+	public static string RidingName(CreatureScript creature)
+	{
+		return (creature.SteedCard != null) ? creature.SteedCard.Form.Name : (creature.Hatched && !creature.OnFoot) ? "Hatchling" : null;
 	}
 
 	// The played mount leaves its rider: back to its owner's hand, like gear.

@@ -5,8 +5,8 @@ using System.Linq;
 
 // Original cards that our own cards have replaced. The game no longer knows the old ones: they are not loaded, and
 // CardDataManager.GetCard answers with the new card wherever an old name is still written (enemy decks, quests,
-// chests, recipes, saves). The next save then holds the new name. Two sets so far: Iron, then Pale, Ivory, Skybound and
-// Jade together. Emerald, Frostfang and Sapphire never had original cards.
+// chests, recipes, saves). The next save then holds the new name. Three sets so far: Iron, then Pale, Ivory, Skybound and
+// Jade together, then the mercenaries. Emerald, Frostfang and Sapphire never had original cards.
 public static class CardSwap
 {
 	private const string PREFIX = "Creature_";
@@ -123,9 +123,36 @@ public static class CardSwap
 		{ "NC4_JadeShogun", "BL_LogKnight BL_SunKing" }
 	};
 
+	private static readonly Dictionary<string, string> Mercenaries = new Dictionary<string, string>
+	{
+		{ "NC5_HiredBlade", "Ninja TravelinSkeleton" },
+		{ "NC5_CampCook", "Pig SugarImp" },
+		{ "NC5_SmoothTalker", "IceIceBaby Mouthball" },
+		{ "NC5_OldCampaigner", "FreezyJ GreenSnakey" },
+		{ "NC5_BountyHunter", "DevilEye WhiteNinja" },
+		{ "NC5_FieldBarber", "PeachDjini" },
+		{ "NC5_EggSmuggler", "Earl FutureScholar IceKnight" },
+		{ "NC5_RaptorOutrider", "FuriousChick GhostNinja GiantFoot" },
+		{ "NC5_Turncoat", "Phyllis Quadurai" },
+		{ "NC5_SiegeCrew", "Pickler Rocktopus" },
+		{ "NC5_FreeCompanyCaptain", "PorcelainGuardian TheMariachi" },
+		{ "NC5_UnpaidTyrannosaur", "TheDrooler" }
+	};
+
+	private static readonly Dictionary<string, string> MercenariesSpecials = new Dictionary<string, string>
+	{
+		{ "NC5_HiredBlade", "XMAS_SnowMan" },
+		{ "NC5_OldCampaigner", "XMAS_ChadBear" },
+		{ "NC5_Turncoat", "HW_PolterClops GL_PolterClops" },
+		{ "NC5_SiegeCrew", "XMAS_RainbowGnome" },
+		{ "NC5_FreeCompanyCaptain", "HW_UniKnight GL_FisherFish" },
+		{ "NC5_UnpaidTyrannosaur", "XMAS_Paladim GL_BrainGooey" }
+	};
+
 	private static readonly Dictionary<string, string> OldIron = Build(Iron, IronSpecials);
 	private static readonly Dictionary<string, string> OldNations = Build(Nations, NationsSpecials);
-	private static readonly Dictionary<string, string> Replaced = OldIron.Concat(OldNations).ToDictionary(row => row.Key, row => row.Value);
+	private static readonly Dictionary<string, string> OldMercenaries = Build(Mercenaries, MercenariesSpecials);
+	private static readonly Dictionary<string, string> Replaced = OldIron.Concat(OldNations).Concat(OldMercenaries).ToDictionary(row => row.Key, row => row.Value);
 
 	private static Dictionary<string, string> Build(Dictionary<string, string> cards, Dictionary<string, string> specials)
 	{
@@ -193,6 +220,7 @@ public static class CardSwap
 	{
 		KeepOldSave(path, contents, OldIron, "game.before-new-cards.json");
 		KeepOldSave(path, contents, OldNations, "game.before-nations.json");
+		KeepOldSave(path, contents, OldMercenaries, "game.before-mercenaries.json");
 	}
 
 	private static void KeepOldSave(string path, string contents, Dictionary<string, string> old, string name)
