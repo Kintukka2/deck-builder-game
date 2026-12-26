@@ -80,7 +80,7 @@ public static class RunWidgets
 		{
 			if (font == null)
 			{
-				// Copied from the port's own fonts by patches/012-expedition.sh.
+				// The lettering of the game's own cards and menus, copied by patches/012-expedition.sh.
 				font = Resources.Load<Font>("ExpeditionFont") ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 			}
 			return font;
@@ -299,55 +299,106 @@ public static class RunWidgets
 		image.raycastTarget = false;
 	}
 
+	private static void Flat(Transform parent, string name, float x, float y, float width, float height, Color color)
+	{
+		Image strip = Box(parent, name, x, y, width, height, color);
+		strip.sprite = null;
+		strip.raycastTarget = false;
+	}
+
+	// The light quarter circle behind attack (side 1) or, mirrored, defense (side -1).
+	private static void Corner(Transform card, Color color, float side)
+	{
+		Image corner = Panel(card, "Corner", "Frame_Combat", -67f * side, -121f, 50f, 34f, color);
+		corner.color = color;
+		corner.raycastTarget = false;
+		corner.transform.localScale = new Vector3(side, 1f, 1f);
+	}
+
 	// A card face, drawn from the card's own data: works for every card, art or no art.
 	public static Image Card(Transform parent, string name, CardItem card, float x, float y, float scale, Action pressed)
 	{
 		CardForm form = card.Form;
 		FactionData nation = FactionManager.Instance.GetFactionData(form.Faction);
 		Color color = (form.Faction == Faction.Universal) ? new Color(0.9f, 0.84f, 1f) : NationColor(form.Faction);
-		Color light = Color.Lerp(color, Color.white, 0.6f);
+		Color light = Color.Lerp(color, Color.white, 0.5f);
 		Image face = Box(parent, name, x, y, CardSize.x - 4f, CardSize.y - 4f, Ink);
 		face.transform.localScale = Vector3.one * scale;
 		Transform root = face.transform;
-		Picture(root, form.IconAtlas, form.SpriteName, 0f, 51f, 184f, 142f);
-		Box(root, "Type", 0f, 126f, 184f, 24f, light).raycastTarget = false;
+		// Laid out like the game's own cards (DeckCard.prefab), at two thirds of their size.
+		Picture(root, form.IconAtlas, form.SpriteName, 0f, 45f, 186f, 186f);
+		Flat(root, "Type", 0f, 124f, 188f, 17f, light);
+		Flat(root, "Name", 0f, -40f, 188f, 21f, light);
 		Panel(root, "Cost", "Frame_Cost", -68f, 113f, 42f, 42f, new Color(0.35f, 0.2f, 0.5f)).raycastTarget = false;
 		// The frame has the nation's colour painted under the text.
 		Image frame = Panel(root, "Frame", nation.CardFrameSprite, 0f, 0f, CardSize.x, CardSize.y, Color.clear);
 		frame.color = (frame.color == Color.clear) ? Color.clear : nation.CardFrameColor;
 		frame.raycastTarget = false;
-		Box(root, "Name", 0f, -26f, 182f, 26f, light).raycastTarget = false;
-		Box(root, "Text", 0f, -89f, 182f, 96f, light).raycastTarget = false;
 		string type = Gears.TypeName(form, KFFLocalization.Get("!!" + form.Type.ToString().ToUpper()));
-		Label(root, type, 6f, 126f, 104f, 20f, 15, Ink);
+		Label(root, type, 8f, 124f, 104f, 18f, 14, Color.black);
 		if (!string.IsNullOrEmpty(nation.LandscapeIcon))
 		{
 			Icon(root, nation.LandscapeIcon, 80f, 125f, 20f);
 		}
-		Label(root, form.Name + (card.Trained ? " +" : string.Empty), 0f, -26f, 176f, 25f, 18, Ink);
-		string ability = (form.Type == CardType.Creature && !string.IsNullOrEmpty(form.CostDescription)) ? form.CostDescription + "\n" : string.Empty;
-		Label(root, ability + card.Description, 0f, -76f, 178f, 72f, 14, Ink);
-		Sign(root, form.Cost.ToString(), -68f, 113f, 34f, 34f, 27, Color.white);
-		if (form.Type == CardType.Creature)
+		bool creature = form.Type == CardType.Creature;
+		Label(root, form.Name + (card.Trained ? " +" : string.Empty), 0f, -39f, 180f, 17f, 15, Color.black);
+		string ability = (creature && !string.IsNullOrEmpty(form.CostDescription)) ? form.CostDescription + "\n" : string.Empty;
+		Label(root, ability + card.Description, 0f, -78f, 180f, 60f, 14, Color.black, TextAnchor.UpperCenter);
+		Label(root, form.Cost.ToString(), -68f, 113f, 36f, 36f, 32, new Color(0.976f, 0.831f, 1f));
+		if (creature)
 		{
-			Color stat = (card.Trained || card.Saddled != null) ? new Color(0.1f, 0.4f, 0.1f) : Ink;
-			Icon(root, "Combat_Icon_ATK", -72f, -125f, 24f);
-			Label(root, card.ATK.ToString(), -38f, -125f, 44f, 24f, 21, stat);
-			Icon(root, "Combat_Icon_DEF", 28f, -125f, 24f);
-			Label(root, card.DEF.ToString(), 62f, -125f, 44f, 24f, 21, stat);
+			// Attack and defense sit in the bottom corners.
+			Color stat = (card.Trained || card.Saddled != null) ? new Color(0.05f, 0.4f, 0.1f) : Color.black;
+			Corner(root, light, 1f);
+			Corner(root, light, -1f);
+			Label(root, card.ATK.ToString(), -78f, -123f, 26f, 20f, 17, stat);
+			Icon(root, "Combat_Icon_ATK", -58f, -123f, 20f);
+			Icon(root, "Combat_Icon_DEF", 57f, -123f, 16f);
+			Label(root, card.DEF.ToString(), 78f, -123f, 26f, 20f, 17, stat);
 		}
-		else
+		float star = creature ? 13f : 20f;
+		for (int i = 0; i < form.Rarity; i++)
 		{
-			for (int i = 0; i < form.Rarity; i++)
-			{
-				Icon(root, "UI_Star_Full", (i - (form.Rarity - 1) / 2f) * 22f, -125f, 22f);
-			}
+			Icon(root, "UI_Star_Full", (i - (form.Rarity - 1) / 2f) * star, -125f, star);
 		}
+		face.gameObject.AddComponent<RunCardNotes>().Card = card;
 		if (pressed != null)
 		{
 			Clickable(face, pressed);
 		}
 		return face;
+	}
+}
+
+// Explains a card's keywords beside it while the pointer is on it.
+public class RunCardNotes : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
+{
+	public CardItem Card;
+
+	private RectTransform box;
+
+	public void OnPointerEnter(PointerEventData pointer)
+	{
+		OnPointerExit(pointer);
+		RectTransform page = (RectTransform)transform.parent;
+		box = CardNotes.Build(page, Card);
+		if (box == null)
+		{
+			return;
+		}
+		// On the card's right, or its left near the edge, and always whole on the page.
+		float side = (RunWidgets.CardSize.x * transform.localScale.x + box.rect.width) / 2f + 14f;
+		Vector2 card = ((RectTransform)transform).anchoredPosition;
+		float high = Mathf.Max(0f, 350f - box.rect.height / 2f);
+		box.anchoredPosition = new Vector2((card.x + side + box.rect.width / 2f < 640f) ? card.x + side : card.x - side, Mathf.Clamp(card.y, -high, high));
+	}
+
+	public void OnPointerExit(PointerEventData pointer)
+	{
+		if (box != null)
+		{
+			Destroy(box.gameObject);
+		}
 	}
 }
 

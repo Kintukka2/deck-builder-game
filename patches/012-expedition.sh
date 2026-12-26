@@ -3,7 +3,7 @@
 # Usage: 012-expedition.sh <project-dir>
 set -euo pipefail
 A="${1:?usage: $0 <project-dir>}/Assets"
-cp "$A/Font/Pendlefont-Medium.ttf" "$A/Resources/ExpeditionFont.ttf"
+cp "$A/Font/KBPlanetEarth.ttf" "$A/Resources/ExpeditionFont.ttf"
 # And its own buttons, frames and game board (RunWidgets.Art and NewPage). Only these small files are copied:
 # they point at the port's textures.
 cp "$A/PrefabInstance/GUIAtlas.prefab" "$A/Resources/ExpeditionArt1.prefab"

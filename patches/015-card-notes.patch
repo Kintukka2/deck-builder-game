@@ -1,0 +1,36 @@
+diff --git a/Assets/Scripts/Assembly-CSharp/CWCommandCardFill.cs b/Assets/Scripts/Assembly-CSharp/CWCommandCardFill.cs
+--- a/Assets/Scripts/Assembly-CSharp/CWCommandCardFill.cs
++++ b/Assets/Scripts/Assembly-CSharp/CWCommandCardFill.cs
+@@ -178,6 +178,10 @@ public class CWCommandCardFill : MonoBehaviour
+ 			floopButton.SetActive(false);
+ 			SetCreatureAnimation();
+ 		}
++		if (card != null)
++		{
++			CardNotes.Show(base.gameObject, card);
++		}
+ 		if (closeButton != null)
+ 		{
+ 			if (GameState.Instance.IsSummoning(playerType))
+diff --git a/Assets/Scripts/Assembly-CSharp/CWDeckZoom.cs b/Assets/Scripts/Assembly-CSharp/CWDeckZoom.cs
+--- a/Assets/Scripts/Assembly-CSharp/CWDeckZoom.cs
++++ b/Assets/Scripts/Assembly-CSharp/CWDeckZoom.cs
+@@ -22,6 +22,7 @@ public class CWDeckZoom : MonoBehaviour
+ 	private void OnEnable()
+ 	{
+ 		cardName = card.Form.Name;
++		CardNotes.Show(base.gameObject, card);
+ 		if (pManagerDeck == null)
+ 		{
+ 			pManagerDeck = PanelManagerDeck.GetInstance();
+diff --git a/Assets/Scripts/Assembly-CSharp/CWHandCardZoom.cs b/Assets/Scripts/Assembly-CSharp/CWHandCardZoom.cs
+--- a/Assets/Scripts/Assembly-CSharp/CWHandCardZoom.cs
++++ b/Assets/Scripts/Assembly-CSharp/CWHandCardZoom.cs
+@@ -27,6 +27,7 @@ public class CWHandCardZoom : MonoBehaviour
+ 		PanelManagerBattle.FillCardInfo(base.gameObject, card, PlayerType.User);
+ 		texture = base.gameObject.GetComponentInChildren<UITexture>();
+ 		GetComponent<Collider>().enabled = true;
++		CardNotes.Show(base.gameObject, card);
+ 	}
+ 
+ 	private void OnClick()

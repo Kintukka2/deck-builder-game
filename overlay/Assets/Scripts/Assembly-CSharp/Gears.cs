@@ -1,4 +1,6 @@
 using System;
+using System.Linq;
+using System.Collections.Generic;
 using UnityEngine;
 
 // Gear: cards that are attached to one of your creatures. One piece per creature; it stays through the fall
@@ -52,12 +54,23 @@ public static class Gears
 				CreatureScript creature = GameState.Instance.GetCreature(side, i);
 				if (creature != null && creature.Data == card)
 				{
-					return ((creature.SteedCard == null) ? string.Empty : "\nRides a " + creature.SteedCard.Form.Name + ".")
-						+ ((creature.GearCard == null) ? string.Empty : "\nGear: " + creature.GearCard.Form.Name + ".");
+					return ((creature.SteedCard == null) ? string.Empty : "\nRiding: " + creature.SteedCard.Form.Name)
+						+ ((creature.GearCard == null) ? string.Empty : "\nGear: " + creature.GearCard.Form.Name);
 				}
 			}
 		}
 		return string.Empty;
+	}
+
+	// The mount and gear cards a creature in play has on.
+	public static IEnumerable<CardItem> WornBy(CardItem card)
+	{
+		if (GameState.Instance == null || !GameState.Instance.IsSetUp)
+		{
+			return new CardItem[0];
+		}
+		return Enumerable.Range(0, 8).Select(i => GameState.Instance.GetCreature(i / 4, i % 4)).Where(creature => creature != null && creature.Data == card)
+			.SelectMany(creature => new[] { creature.SteedCard, creature.GearCard }).Where(worn => worn != null).ToList();
 	}
 
 	public static void Equip(CreatureScript creature, CardItem gear)

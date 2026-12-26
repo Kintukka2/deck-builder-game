@@ -50,3 +50,5 @@ Assets/Scripts/Assembly-CSharp/Session.cs
 Assets/Scripts/Assembly-CSharp/OptionsScript.cs
 Assets/Scripts/Assembly-CSharp/TFUtils.cs
 Assets/StreamingAssets/server_settings.json
+Assets/Scripts/Assembly-CSharp/CWHandCardZoom.cs
+Assets/Scripts/Assembly-CSharp/CWDeckZoom.cs

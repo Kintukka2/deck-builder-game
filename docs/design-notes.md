@@ -114,6 +114,10 @@ of a run adds to the collection.
 - The pages are built from the game's own buttons, frames, card frames and board until the art overhaul.
   `RunWidgets.Art` fetches a piece by its name in the port's atlases (`patches/012-expedition.sh` makes them loadable);
   a missing piece falls back to a plain box. The big red button is BATTLE! with its painted word covered.
+- Cards on these pages copy the original card (`DeckCard.prefab`): Attack and Defense in the bottom corners, stars
+  between them, the text straight under the name, the original font. Keywords, worn gear and flavor text are explained
+  in a box beside an enlarged card, here and in battle (`CardNotes.cs`).
+- All text follows [card-text.md](card-text.md).
 - Commanders and arenas are borrowed from the campaign's quests, the boss is always the Ice King's arena.
 
 What it borrows, and from where:

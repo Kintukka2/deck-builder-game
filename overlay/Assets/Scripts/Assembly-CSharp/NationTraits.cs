@@ -34,14 +34,14 @@ public static class NationTraits
 
 	private static readonly Dictionary<Faction, Trait> Traits = new Dictionary<Faction, Trait>
 	{
-		{ Faction.Plains, new Trait("Shield Wall", "+2 attack, -1 damage per Iron neighbor") },
-		{ Faction.Emerald, new Trait("Ambush", "first attack +33%") },
-		{ Faction.Sand, new Trait("Caravan", "2 in play give +1 magic") },
-		{ Faction.Swamp, new Trait("Undying", "your first to die survives") },
-		{ Faction.Frostfang, new Trait("Blood Rage", "+50% attack while hurt") },
-		{ Faction.Sapphire, new Trait("Plunder", "kills draw a card") },
-		{ Faction.Corn, new Trait("Discipline", "floop costs 1 less") },
-		{ Faction.Cotton, new Trait("Bombing Run", "fights hit hero for 2") }
+		{ Faction.Plains, new Trait("Shield Wall", "+2 Attack and takes 1 less Damage for each adjacent Iron creature.") },
+		{ Faction.Emerald, new Trait("Ambush", "Deals 33% more Damage on its first attack.") },
+		{ Faction.Sand, new Trait("Caravan", "Gain 1 extra Magic Point each turn while you have 2 Ivory creatures.") },
+		{ Faction.Swamp, new Trait("Undying", "Your first Pale creature destroyed each battle survives with 1 Defense.") },
+		{ Faction.Frostfang, new Trait("Blood Rage", "+50% Attack while damaged.") },
+		{ Faction.Sapphire, new Trait("Plunder", "Draw 1 card when it destroys a creature.") },
+		{ Faction.Corn, new Trait("Discipline", "Floop costs 1 less Magic Point.") },
+		{ Faction.Cotton, new Trait("Bombing Run", "When it attacks a creature, deal 2 Damage to the opposing Hero.") }
 	};
 
 	// Traits switched off by the balance simulator, to see how much each one is worth.
@@ -64,11 +64,22 @@ public static class NationTraits
 		NationTraitEffect.Show(creature, (what + " " + detail).Trim(), particle);
 	}
 
-	// "Undying: your first to die survives.", or empty for cards of no nation.
+	// Both empty for cards of no nation.
+	public static string Name(Faction nation)
+	{
+		return Traits.ContainsKey(nation) ? Traits[nation].Name : string.Empty;
+	}
+
+	public static string Rule(Faction nation)
+	{
+		return Traits.ContainsKey(nation) ? Traits[nation].Rule : string.Empty;
+	}
+
+	// "Undying: Your first..."
 	public static string Describe(Faction nation)
 	{
 		Trait trait;
-		return Traits.TryGetValue(nation, out trait) ? trait.Name + ": " + trait.Rule + "." : string.Empty;
+		return Traits.TryGetValue(nation, out trait) ? trait.Name + ": " + trait.Rule : string.Empty;
 	}
 
 	public static string DescribeStrengths(LandscapeType nation)
@@ -81,10 +92,10 @@ public static class NationTraits
 				names.Add(other.NationName());
 			}
 		}
-		return "Beats " + string.Join(" and ", names.ToArray()) + ".";
+		return "Strong against " + string.Join(" and ", names.ToArray()) + ".";
 	}
 
-	// Called when creature cards load: puts the trait on the card, and applies Discipline's cheaper floop
+	// Called when creature cards load: puts its keywords on the card, and applies Discipline's cheaper floop
 	// here so every screen shows the real cost.
 	public static void ApplyToCard(CardForm card)
 	{
@@ -93,13 +104,10 @@ public static class NationTraits
 			card.FloopCost--;
 			card.CostDescription = KFFLocalization.Get("!!CARD_FLOOPCOST").Replace("<cost>", card.FloopCost.ToString());
 		}
-		string trait = (card.Mount == Mount.Beast) ? string.Empty : Describe(card.Faction);     // a beast fights on instead of Undying
-		foreach (string line in new[] { trait, Mounts.Describe(card.Mount) })
+		string keywords = CardText.Keywords(card);
+		if (keywords.Length > 0)
 		{
-			if (line.Length > 0)
-			{
-				card.RawDescription += "\n" + line;
-			}
+			card.RawDescription += "\n" + keywords;
 		}
 	}
 

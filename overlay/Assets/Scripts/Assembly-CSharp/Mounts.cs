@@ -38,9 +38,9 @@ public static class Mounts
 		switch (mount)
 		{
 		case Mount.Rider:
-			return "Mounted: rider fights on at 1/3.";
+			return "When destroyed, the rider fights on with a third of its Attack and Defense.";
 		case Mount.Beast:
-			return "Mounted: beast fights on at 1/2, no floop.";
+			return "When destroyed, the beast fights on with half its Attack and Defense, but cannot Floop.";
 		default:
 			return string.Empty;
 		}
@@ -54,7 +54,7 @@ public static class Mounts
 
 	public static string DescribeSaddle(CardItem card)
 	{
-		return (card.Saddled == null) ? string.Empty : "\nRides a " + card.Saddled.Name + " for good.";
+		return (card.Saddled == null) ? string.Empty : "\nRiding: " + card.Saddled.Name;
 	}
 
 	// Beasts of the Pale Covenant are mounts themselves.

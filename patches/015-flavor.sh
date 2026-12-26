@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Flavor text of the new cards, shown beside an enlarged card (CardNotes.cs). How to write it: docs/card-text.md.
+# Safe to run repeatedly. Usage: 015-flavor.sh <project-dir>
+set -euo pipefail
+NAMES="${1:?usage: $0 <project-dir>}/Assets/Resources/languages/EN_Names.bytes"
+
+sed -i '/name="!!FLAVOR_/d' "$NAMES"
+flavor() {   # flavor <card ID> <text>
+  sed -i "/<\/entries>/i <entry name=\"!!FLAVOR_$(echo "$1" | tr '[:lower:]' '[:upper:]')\">$2</entry>" "$NAMES"
+}
+flavor Creature_NC_EmeraldScout "If you spotted one scout, you missed the other nine."
+flavor Creature_NC_TreetopArcher "The arrow arrives first. The sound comes after."
+flavor Creature_NC_CanopySentinel "Nothing crosses the grove unseen."
+flavor Creature_NC_RaptorFlanker "Watch the raptor in front of you. The others are counting on it."
+flavor Creature_NC_ShadeAgent "Three courts pay for the same secret."
+flavor Creature_NC_WardenoftheGrove "The trees were here before the crown. So was the Warden."
+flavor Creature_NC_FrostfangRaider "Winter is long, and other people&apos;s granaries are full."
+flavor Creature_NC_RimefeatherCharger "It runs faster when it bleeds."
+flavor Creature_NC_SkaldoftheNorth "A good song is worth forty spears."
+flavor Creature_NC_LonghouseBerserker "Every scar is a winter survived."
+flavor Creature_NC_WoollyRhinoGuard "The North builds no walls. It feeds them."
+flavor Creature_NC_GlacierWarchief "Where the Warchief camps, nothing grows."
+flavor Creature_NC_SapphireMarine "First off the ship, last to be paid."
+flavor Creature_NC_MarshRanger "Knows every path out. Shares most of them."
+flavor Creature_NC_SpinosaurReaver "It smells blood from three islands away."
+flavor Creature_NC_TideCaptain "What the tide brings, the tide takes back."
+flavor Creature_NC_ArmadaGunner "Aim for the ship. Settle for the admiral."
+flavor Creature_NC_AdmiraloftheDeep "Every other chart ends where the Admiral&apos;s begins."
+flavor Spell_Gear_FalconersEye "The falcon looks. The arrow follows."
+flavor Spell_Gear_DuelistsLance "Made for one opponent at a time."
+flavor Spell_Gear_FeatheredCloak "Light enough to forget. Quick enough to matter."
+flavor Spell_Gear_VenomFang "The wound closes. The venom stays."
+flavor Spell_Gear_NetLauncher "Even a raptor needs its legs."
+flavor Spell_Gear_SpikedBarding "Pet with care."
+flavor Spell_Gear_VampiricBanner "It was white when the battle began."
+flavor Spell_Gear_WarBanner "Hold it high, and they will hold the line."
+flavor Spell_Mount_Raptor "Feed it before the battle. Not during."
+flavor Spell_Mount_Triceratops "It does not turn. It does not need to."
+flavor Spell_Mount_Ankylosaur "Swords break. The Ankylosaur does not notice."
+flavor Spell_Mount_Pterosaur "Castle walls were built for enemies who walk."
+flavor Spell_Mount_Tyrannosaur "You do not steer it. You point it."

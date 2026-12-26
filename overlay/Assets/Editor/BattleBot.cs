@@ -136,6 +136,38 @@ public static class BattleBot
 
 	private static void Wait(double seconds) { stepAt = EditorApplication.timeSinceStartup + seconds; }
 
+	// Pictures of the enlarged card in hand and its notes.
+	private static bool ZoomStep(BattlePhase phase)
+	{
+		if (zoomStep > 2 || phase != BattlePhase.P1Setup) return false;
+		CWTBTapToBringForward card = UnityEngine.Object.FindObjectsByType<CWTBTapToBringForward>(FindObjectsSortMode.None).Where(c => c.card != null).OrderByDescending(c => CardText.Notes(c.card).Length).FirstOrDefault();
+		if (card == null) return false;
+		if (zoomStep == 0) card.PlayZoomTween(true);
+		if (zoomStep == 1) { Shot("card-" + card.card.Form.Name); card.PlayZoomTween(false); }
+		if (zoomStep == 2) Check(GameObject.Find("Notes") == null, "the card's notes go when it is put back");
+		zoomStep++;
+		Wait(1.5);
+		return true;
+	}
+
+	private static int zoomStep;
+
+	// Taps an enemy creature, as a player does to read its card.
+	private static bool TapStep(BattlePhase phase)
+	{
+		if (tapStep > 2 || phase != BattlePhase.P1Setup) return false;
+		CWCommandCardSet foe = UnityEngine.Object.FindObjectsByType<CWCommandCardSet>(FindObjectsSortMode.None).FirstOrDefault(c => c.creatureFlag && c.playerType == 1 && GameState.Instance.LaneHasCreature(1, c.lane - 1));
+		if (foe == null) return false;
+		if (tapStep == 0) foe.SendMessage("OnClick");
+		if (tapStep == 1) { Shot("tapped"); foe.cardFillScript.closeButton.SendMessage("OnClick"); }
+		if (tapStep == 2) Check(GameObject.Find("Notes") == null, "the tapped creature's notes go with its panel");
+		tapStep++;
+		Wait(2);
+		return true;
+	}
+
+	private static int tapStep;
+
 	private static void Step()
 	{
 		if (!launched && deckStep >= 0) { DeckBuilder(); return; }
@@ -182,6 +214,7 @@ public static class BattleBot
 		int magic = int.Parse(Env("BOT_MAGIC", "0"));
 		if (magic > 0 && GameState.Instance.CurrentMagicPoints < magic) GameState.Instance.CurrentMagicPoints = magic;
 		if (flooping) { ContinueFloop(phase); return; }
+		if (ZoomStep(phase) || TapStep(phase)) return;
 		if (phase == BattlePhase.P1Setup) PlayerTurn(phaseMgr);
 		else if (phase == BattlePhase.LootAfterP1Battle || phase == BattlePhase.LootAfterP2Battle) OpenChest();
 		else if (phase == BattlePhase.OutOfCards) Finish("player ran out of cards");
@@ -290,6 +323,7 @@ public static class BattleBot
 		RunState run = RunState.Current;
 		Transform root = screen.transform;
 		Action<string> click = name => runSteps.Enqueue(() => Click(root.Cast<Transform>().Last(), name));
+		Action<string> hover = name => runSteps.Enqueue(() => UnityEngine.EventSystems.ExecuteEvents.Execute(GameObject.Find(name), new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current), UnityEngine.EventSystems.ExecuteEvents.pointerEnterHandler));
 		Action<string> shot = name => runSteps.Enqueue(() => Shot("run-" + name));
 		if (!screen.IsOpen)
 		{
@@ -327,6 +361,8 @@ public static class BattleBot
 			break;
 		case "Offer":
 			shot("Offer-" + run.Here.Stop);
+			hover("Take 0");
+			shot("Offer-notes");
 			int had = run.Deck.Count;
 			string wanted = run.Offers[0].Cards[1];
 			if (run.Offers[0].Stable)
@@ -790,18 +826,25 @@ public static class BattleBot
 			cam.targetTexture = null;
 		}
 		// Our own screens are drawn over all cameras, so they need one here.
-		RunScreen screen = UnityEngine.Object.FindFirstObjectByType<RunScreen>();
-		if (screen != null)
+		foreach (Canvas canvas in UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None).Where(c => c.isRootCanvas && c.renderMode == RenderMode.ScreenSpaceOverlay).OrderBy(c => c.sortingOrder))
 		{
 			Camera lens = new GameObject("Lens").AddComponent<Camera>();
 			lens.clearFlags = CameraClearFlags.Depth;
-			lens.cullingMask = 1 << screen.gameObject.layer;
+			lens.cullingMask = 1 << canvas.gameObject.layer;
 			lens.transform.position = new Vector3(0f, 9000f, 0f);
 			lens.targetTexture = rt;
-			Canvas canvas = screen.GetComponent<Canvas>();
 			canvas.renderMode = RenderMode.ScreenSpaceCamera;
 			canvas.worldCamera = lens;
 			Canvas.ForceUpdateCanvases();
+			if (canvas.GetComponent<CardNotes>() != null)
+			{
+				// Its place depends on the shape of the picture.
+				Camera[] cams = Camera.allCameras.Where(c => c.targetTexture == null).ToArray();
+				foreach (Camera cam in cams) cam.targetTexture = rt;
+				canvas.SendMessage("LateUpdate");
+				foreach (Camera cam in cams) cam.targetTexture = null;
+				Canvas.ForceUpdateCanvases();
+			}
 			lens.Render();
 			canvas.renderMode = RenderMode.ScreenSpaceOverlay;
 			canvas.worldCamera = null;

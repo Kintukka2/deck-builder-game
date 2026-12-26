@@ -333,7 +333,22 @@ public static class NationCheck
 			else check("card for " + gear, false);
 		}
 		check("8 gear cards with names and text", cards == 8);
-		check("The number is on the card: " + GearItem("VenomFang").Description, GearItem("VenomFang").Description.Contains("poison for 3"));
+
+		// docs/card-text.md, as far as a program can judge it.
+		string[] banned = { "health", "can't", "won't", "neighbor", "neighbour", "enemy", "dies", "falls", "killed", "next to", "for good", "fight" };
+		int written = 0;
+		foreach (CardForm form in CardDataManager.Instance.GetCards())
+		{
+			string flavor = CardText.Flavor(form);
+			if (CardText.Notes(new CardItem(form)).Contains("MISSING")) check("missing text in the notes of " + form.ID, false);
+			if (!form.ID.StartsWith("Creature_NC_") && form.Gear == Gear.None && form.Steed == global::Steed.None) continue;
+			string text = new CardItem(form).Description.Split('\n')[0];
+			string slip = banned.FirstOrDefault(word => System.Text.RegularExpressions.Regex.IsMatch(text, "\\b" + word + "\\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+			if (slip == null && text.EndsWith(".") && text.Length <= 110 && flavor.Length > 0 && flavor.Split(' ').Length <= 14) written++;
+			else check("writing rules: " + form.ID + ": " + text + " / " + flavor, false);
+		}
+		check("31 new cards follow the writing rules (" + written + ")", written == 31);
+		check("The number is on the card: " + GearItem("VenomFang").Description, GearItem("VenomFang").Description.Contains("POISON 3"));
 
 		var c = pair("VenomFang", null);
 		fight(c);
@@ -483,7 +498,7 @@ public static class NationCheck
 		{
 			if (card.Mount == Mount.Rider) riders++;
 			if (card.Mount == Mount.Beast) beasts++;
-			if (card.Mount != Mount.None && !card.RawDescription.Contains(Mounts.Describe(card.Mount))) check("text on " + card.ID, false);
+			if (card.Mount != Mount.None && !card.RawDescription.EndsWith("MOUNTED")) check("text on " + card.ID, false);
 		}
 		check("18 cards with riders, 10 with beasts: " + riders + ", " + beasts, riders == 18 && beasts == 10);
 		return bad;
@@ -546,7 +561,7 @@ public static class NationCheck
 		clear();
 		c = Put(me, 0, Faction.Universal, 9, 12);
 		c.Data.Saddled = Steed("Tyrannosaur").Form;
-		check("Saddled card shows 15/18", c.Data.ATK == 15 && c.Data.DEF == 18 && c.ATK == 15 && c.DEF == 18 && c.Data.Description.Contains("Rides a Tyrannosaur for good."));
+		check("Saddled card shows 15/18", c.Data.ATK == 15 && c.Data.DEF == 18 && c.ATK == 15 && c.DEF == 18 && c.Data.Description.Contains("Riding: Tyrannosaur"));
 		c.TakeDamage(null, 18);
 		check("Its rider fights on at 3/4", c.OnFoot && c.ATK == 3 && c.Health == 4);
 		c = Put(me, 0, Faction.Universal, 9, 12);
