@@ -1,11 +1,11 @@
 using System.Collections;
 using UnityEngine;
 
-// Prototype helper: gives the player one of each new-nation card if they own none of them,
-// so decks from all eight nations can be built straight away. Remove once cards are earned properly.
+// Prototype helper: gives the player one of each new-nation card, and one of each piece of gear, if they
+// own none of that kind, so decks with them can be built straight away. Remove once cards are earned properly.
 public class NationStarterPack : MonoBehaviour
 {
-	private const string PREFIX = "Creature_NC_";
+	private static readonly string[] Prefixes = { "Creature_NC_", "Spell_Gear_" };
 
 	[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
 	private static void Create()
@@ -31,17 +31,20 @@ public class NationStarterPack : MonoBehaviour
 
 	private static void Give(PlayerInfoScript info)
 	{
-		if (info.DeckManager.Inventory.Exists(card => card.Form.ID.StartsWith(PREFIX)))
+		foreach (string prefix in Prefixes)
 		{
-			return;
-		}
-		foreach (CardForm form in CardDataManager.Instance.GetCards())
-		{
-			if (form.ID.StartsWith(PREFIX))
+			if (info.DeckManager.Inventory.Exists(card => card.Form.ID.StartsWith(prefix)))
 			{
-				info.DeckManager.AddCard(new CardItem(form));
+				continue;
 			}
+			foreach (CardForm form in CardDataManager.Instance.GetCards())
+			{
+				if (form.ID.StartsWith(prefix))
+				{
+					info.DeckManager.AddCard(new CardItem(form));
+				}
+			}
+			info.Save();
 		}
-		info.Save();
 	}
 }

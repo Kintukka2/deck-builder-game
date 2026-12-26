@@ -1,0 +1,229 @@
+diff --git a/Assets/Scripts/Assembly-CSharp/CWBattleSequenceController.cs b/Assets/Scripts/Assembly-CSharp/CWBattleSequenceController.cs
+--- a/Assets/Scripts/Assembly-CSharp/CWBattleSequenceController.cs
++++ b/Assets/Scripts/Assembly-CSharp/CWBattleSequenceController.cs
+@@ -259,6 +259,13 @@ public class CWBattleSequenceController : MonoBehaviour
+ 				noAttackFlag = false;
+ 				CreatureScript ActiveScript = GameInstance.GetCreature(player, lane);
+ 				int OppositeIndex = ActiveScript.CurrentLane.OpponentLane.Index;
++				if (ActiveScript.CantAttack)
++				{
++					UpdateBattleCamera();
++					NationTraits.Report(ActiveScript, "Can't attack", string.Empty, null);
++					yield return new WaitForSeconds(0.8f);
++					continue;
++				}
+ 				if (!GameInstance.LaneHasCreature(!player, OppositeIndex) && !player == PlayerType.User)
+ 				{
+ 					forceMiss = true;
+@@ -283,7 +290,8 @@ public class CWBattleSequenceController : MonoBehaviour
+ 				}
+ 				if (PlayerInfoScript.GetInstance().AutoBattleSetting)
+ 				{
+-					result = ((phaseMgr.Phase != BattlePhase.P1Battle) ? "Miss" : "Hit");
++					bool dodged = Gears.RollDodge(ActiveScript, ActiveScript.Enemy);
++					result = ((phaseMgr.Phase != BattlePhase.P1Battle) != dodged) ? "Miss" : "Hit";     // "Hit" means blocked when the enemy attacks
+ 					UpdateBattleCamera();
+ 					yield return StartCoroutine(BattleAction());
+ 				}
+@@ -295,9 +303,30 @@ public class CWBattleSequenceController : MonoBehaviour
+ 				}
+ 			}
+ 		}
++		yield return StartCoroutine(TickPoison());
+ 		yield return StartCoroutine(BattleEnd(false));
+ 	}
+ 
++	// Still part of the battle, so that a chest dropped by a poisoned creature is opened like any other.
++	private IEnumerator TickPoison()
++	{
++		for (int i = 0; i < 4; i++)
++		{
++			if (!Gears.TickPoison(GameInstance.GetCreature(!player, i)))
++			{
++				continue;
++			}
++			lane = 3 - i;
++			UpdateBattleCamera();
++			if (GameInstance.GetCreature(!player, i).Health <= 0)
++			{
++				CreatureBattleScript body = creatureMgr.Instances[(int)(!player), i, 0].GetComponent<CreatureBattleScript>();
++				body.StartCoroutine(body.DieAttacking());
++			}
++			yield return new WaitForSeconds(1f);
++		}
++	}
++
+ 	private void DebugRingStart()
+ 	{
+ 		StartCoroutine(RingStart());
+@@ -428,6 +457,15 @@ public class CWBattleSequenceController : MonoBehaviour
+ 		{
+ 			num2 = 1f - num4;
+ 		}
++		CreatureScript attacker = GameInstance.GetCreature(player, playerLane);
++		if (phaseMgr.Phase == BattlePhase.P1Battle)
++		{
++			Gears.AdjustAttackRing(attacker, attacker.Enemy, ref num2, ref num4);
++		}
++		else
++		{
++			Gears.AdjustDefenseRing(attacker, attacker.Enemy, ref num2, ref num4);
++		}
+ 		hitAreaStart = Random.Range(0f, 1f - num2 - num4);
+ 		hitAreaEnd = hitAreaStart + num2;
+ 		SetAreaObj(hitAreaStart, num2, hitAreaSprite, colorRGBA);
+diff --git a/Assets/Scripts/Assembly-CSharp/CWCommandCardFill.cs b/Assets/Scripts/Assembly-CSharp/CWCommandCardFill.cs
+--- a/Assets/Scripts/Assembly-CSharp/CWCommandCardFill.cs
++++ b/Assets/Scripts/Assembly-CSharp/CWCommandCardFill.cs
+@@ -161,7 +161,7 @@ public class CWCommandCardFill : MonoBehaviour
+ 				}
+ 				else if (card.Form.Type == CardType.Spell)
+ 				{
+-					uILabel.text = KFFLocalization.Get("!!SPELL");
++					uILabel.text = Gears.TypeName(card.Form, KFFLocalization.Get("!!SPELL"));
+ 				}
+ 				else
+ 				{
+diff --git a/Assets/Scripts/Assembly-CSharp/CardDataManager.cs b/Assets/Scripts/Assembly-CSharp/CardDataManager.cs
+--- a/Assets/Scripts/Assembly-CSharp/CardDataManager.cs
++++ b/Assets/Scripts/Assembly-CSharp/CardDataManager.cs
+@@ -132,6 +132,7 @@ public class CardDataManager : ILoadable
+ 			SpellCard CurrentCard3 = new SpellCard();
+ 			FillCardData(dict3, CurrentCard3);
+ 			CurrentCard3.ParticleName = TFUtils.LoadString(dict3, "Particles");
++			CurrentCard3.Gear = (Gear)Enum.Parse(typeof(Gear), TFUtils.LoadString(dict3, "Gear", "None"));
+ 			Cards.Add(CurrentCard3.ID, CurrentCard3);
+ 			CardsByType[2].Add(CurrentCard3.ID, CurrentCard3);
+ 			if (LoadingManager.ShouldYield())
+diff --git a/Assets/Scripts/Assembly-CSharp/CardForm.cs b/Assets/Scripts/Assembly-CSharp/CardForm.cs
+--- a/Assets/Scripts/Assembly-CSharp/CardForm.cs
++++ b/Assets/Scripts/Assembly-CSharp/CardForm.cs
+@@ -41,6 +41,8 @@ public abstract class CardForm
+ 
+ 	public Mount Mount { get; set; }
+ 
++	public Gear Gear { get; set; }
++
+ 	public Quality Quality { get; set; }
+ 
+ 	public AbilityType AbilityType { get; set; }
+diff --git a/Assets/Scripts/Assembly-CSharp/CreatureBattleScript.cs b/Assets/Scripts/Assembly-CSharp/CreatureBattleScript.cs
+--- a/Assets/Scripts/Assembly-CSharp/CreatureBattleScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/CreatureBattleScript.cs
+@@ -80,14 +80,31 @@ public class CreatureBattleScript : MonoBehaviour
+ 			{
+ 				aTK = (int)((float)aTK * instance.damageModifierCrit);
+ 			}
++			aTK = Gears.RollCrit(creature, aTK);
+ 			creature2.TakeDamage(creature, aTK);
+ 			DamageScripts[(int)(!Player)].UpdateLabel(creature2.DamageLastTurn);
+ 			NationTraits.AfterFight(GameInstance, creature, creature2);
++			if (creature.Health <= 0)
++			{
++				StartCoroutine(DieAttacking());
++			}
+ 		}
+ 		else
+ 		{
+-			GameInstance.DealDamage(!Player, NationTraits.AttackDamage(creature, null) - GameInstance.GetATKPenalty(Player), lane.Index);
++			int damage = Gears.RollCrit(creature, NationTraits.AttackDamage(creature, null) - GameInstance.GetATKPenalty(Player));
++			GameInstance.DealDamage(!Player, damage, lane.Index);
++			Gears.Drain(creature, damage);
++		}
++	}
++
++	// The battle sequence only looks at the creature that was hit. This is for the other deaths in a battle.
++	public IEnumerator DieAttacking()
++	{
++		for (int i = 0; i < 10 && !GameInstance.IsMarkedForDeath(Player, LaneIndex); i++)
++		{
++			yield return null;
+ 		}
++		CheckForDefeat();
+ 	}
+ 
+ 	public void CheckForDefeat()
+diff --git a/Assets/Scripts/Assembly-CSharp/CreatureScript.cs b/Assets/Scripts/Assembly-CSharp/CreatureScript.cs
+--- a/Assets/Scripts/Assembly-CSharp/CreatureScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/CreatureScript.cs
+@@ -27,6 +27,18 @@ public class CreatureScript : CardScript
+ 	// A mounted creature that has lost its mount or its rider. See Mounts.
+ 	public bool OnFoot { get; set; }
+ 
++	// The gear card this creature wears, or null, and what other gear has done to it. See Gears.
++	public CardItem GearCard { get; set; }
++
++	public Gear Gear
++	{
++		get { return (GearCard == null) ? Gear.None : GearCard.Form.Gear; }
++	}
++
++	public bool NetUsed { get; set; }
++
++	public int Poison { get; set; }
++
+ 	public int BaseATK
+ 	{
+ 		get { return OnFoot ? Mounts.Survivor(base.Data.Form.Mount, base.Data.ATK) : base.Data.ATK; }
+diff --git a/Assets/Scripts/Assembly-CSharp/GameState.cs b/Assets/Scripts/Assembly-CSharp/GameState.cs
+--- a/Assets/Scripts/Assembly-CSharp/GameState.cs
++++ b/Assets/Scripts/Assembly-CSharp/GameState.cs
+@@ -758,6 +758,7 @@ public class GameState
+ 	{
+ 		CardScript cardScript = Lanes[(int)player, lane].Scripts[(int)type];
+ 		cardScript.Flooped = false;
++		Gears.Drop(cardScript as CreatureScript);
+ 		for (int i = 0; i < 4; i++)
+ 		{
+ 			for (int j = 0; j < 2; j++)
+diff --git a/Assets/Scripts/Assembly-CSharp/PanelManagerBattle.cs b/Assets/Scripts/Assembly-CSharp/PanelManagerBattle.cs
+--- a/Assets/Scripts/Assembly-CSharp/PanelManagerBattle.cs
++++ b/Assets/Scripts/Assembly-CSharp/PanelManagerBattle.cs
+@@ -152,7 +152,7 @@ public class PanelManagerBattle : MonoBehaviour
+ 					uILabel.text = KFFLocalization.Get("!!BS_Q_6_BUILDINGABILITY");
+ 					break;
+ 				case FloopActionType.Spell:
+-					uILabel.text = KFFLocalization.Get("!!BS_Q_7_SPELLABILITY");
++					uILabel.text = Gears.TypeName(card.Form, KFFLocalization.Get("!!BS_Q_7_SPELLABILITY"));
+ 					break;
+ 				case FloopActionType.Hero:
+ 					uILabel.text = KFFLocalization.Get("!!BS_Q_9_HEROABILITY");
+@@ -263,7 +263,7 @@ public class PanelManagerBattle : MonoBehaviour
+ 				uILabel.text = ((card.Form.Type != 0) ? string.Empty : card.Form.CostDescription);
+ 				break;
+ 			case "Desc_Label":
+-				uILabel.text = card.Description;
++				uILabel.text = card.Description + Gears.DescribeBearer(card);
+ 				break;
+ 			case "Name_Label":
+ 				uILabel.text = card.Form.Name;
+@@ -272,7 +272,7 @@ public class PanelManagerBattle : MonoBehaviour
+ 				uILabel.text = card.Form.Faction.ToString();
+ 				break;
+ 			case "Type_Label":
+-				uILabel.text = KFFLocalization.Get("!!" + card.Form.Type.ToString().ToUpper());
++				uILabel.text = Gears.TypeName(card.Form, KFFLocalization.Get("!!" + card.Form.Type.ToString().ToUpper()));
+ 				break;
+ 			case "LevelNum_Label":
+ 				uILabel.text = card.Level.ToString();
+diff --git a/Assets/Scripts/Assembly-CSharp/PanelManagerDeck.cs b/Assets/Scripts/Assembly-CSharp/PanelManagerDeck.cs
+--- a/Assets/Scripts/Assembly-CSharp/PanelManagerDeck.cs
++++ b/Assets/Scripts/Assembly-CSharp/PanelManagerDeck.cs
+@@ -139,7 +139,7 @@ public class PanelManagerDeck : MonoBehaviour
+ 				uILabel.text = card.Form.Name;
+ 				break;
+ 			case "Type_Label":
+-				uILabel.text = KFFLocalization.Get("!!" + card.Form.Type.ToString().ToUpper());
++				uILabel.text = Gears.TypeName(card.Form, KFFLocalization.Get("!!" + card.Form.Type.ToString().ToUpper()));
+ 				break;
+ 			case "BonusATK_Label":
+ 				uILabel.text = (card.ATK - card.Form.BaseATK).ToString();
+@@ -207,7 +207,7 @@ public class PanelManagerDeck : MonoBehaviour
+ 				value = "Rarity " + card.Form.Rarity;
+ 				break;
+ 			case SortType.TYPE:
+-				value = GetCardTypeName(card.Form.Type);
++				value = Gears.TypeName(card.Form, GetCardTypeName(card.Form.Type));
+ 				break;
+ 			case SortType.FACT:
+ 				value = GetFactionName(card.Form.Faction);

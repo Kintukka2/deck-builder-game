@@ -91,6 +91,7 @@ public static class NationCheck
 		bad += CheckFloops(report);
 		bad += CheckMounts(report);
 		bad += CheckForecast(report);
+		bad += CheckGear(report);
 		if ((int)Faction.Universal != (int)LandscapeType.None)
 		{
 			report.AppendLine("Universal and None no longer line up");
@@ -179,6 +180,150 @@ public static class NationCheck
 		}
 		blocker.EvaluateAbility();
 		check("floop blockers on both sides don't loop", true);
+		return bad;
+	}
+
+	private static CardItem GearItem(string id)
+	{
+		return new CardItem(CardDataManager.Instance.GetCard("Spell_Gear_" + id));
+	}
+
+	private static int CheckGear(StringBuilder report)
+	{
+		int bad = 0;
+		Action<string, bool> check = (what, ok) => { report.AppendLine((ok ? "OK " : "WRONG ") + what); if (!ok) bad++; };
+		GameState game = GameState.Instance;
+		PlayerType ai = PlayerType.Opponent, me = PlayerType.User;
+		Action clear = () => { for (int i = 0; i < 4; i++) { game.GetLane(ai, i).Scripts[0] = null; game.GetLane(me, i).Scripts[0] = null; } };
+		// The enemy's creature in lane 1 fights yours in lane 2. No nation, so only gear matters.
+		Func<string, string, CreatureScript[]> pair = (a, b) =>
+		{
+			clear();
+			var fighters = new[] { Put(ai, 1, Faction.Universal, 9, 30), Put(me, 2, Faction.Universal, 5, 30) };
+			if (a != null) Gears.Equip(fighters[0], GearItem(a));
+			if (b != null) Gears.Equip(fighters[1], GearItem(b));
+			return fighters;
+		};
+		Action<CreatureScript[]> fight = f =>
+		{
+			f[1].TakeDamage(f[0], NationTraits.AttackDamage(f[0], f[1]));
+			NationTraits.AfterFight(game, f[0], f[1]);
+		};
+
+		int cards = 0;
+		foreach (Gear gear in Enum.GetValues(typeof(Gear)))
+		{
+			if (gear == Gear.None) continue;
+			CardForm form = CardDataManager.Instance.GetCard("Spell_Gear_" + gear, false);
+			bool ok = form != null && form.Gear == gear && form.GetScriptClass() == typeof(GearCard) && !form.Name.StartsWith("!!") && !form.RawDescription.StartsWith("!!") && Gears.TypeName(form, "Spell") == "Gear";
+			if (ok) cards++;
+			else check("card for " + gear, false);
+		}
+		check("8 gear cards with names and text", cards == 8);
+		check("The number is on the card: " + GearItem("VenomFang").Description, GearItem("VenomFang").Description.Contains("poison for 3"));
+
+		var c = pair("VenomFang", null);
+		fight(c);
+		check("Venom Fang poisons for 3", c[1].Damage == 9 && c[1].Poison == 3);
+		fight(c);
+		check("A second hit refreshes poison", c[1].Poison == 3);
+		c[1].Damage = 0;
+		for (int i = 0; i < 5; i++) Gears.TickPoison(c[1]);
+		check("Poison takes 3, 2, 1 and stops", c[1].Damage == 6 && c[1].Poison == 0);
+		var rider = Put(me, 2, Faction.Universal, 9, 12, Mount.Rider);
+		Gears.Equip(rider, GearItem("WarBanner"));
+		rider.Poison = 3;
+		rider.TakeDamage(null, 50);
+		check("A rider keeps the gear but not the poison", rider.OnFoot && rider.Gear == Gear.WarBanner && rider.Poison == 0);
+
+		c = pair("NetLauncher", null);
+		fight(c);
+		check("Net Launcher stuns the first target", c[1].CantAttack);
+		c[1].CantAttack = false;
+		fight(c);
+		check("Net Launcher works once", !c[1].CantAttack);
+
+		c = pair(null, "SpikedBarding");
+		fight(c);
+		check("Spiked Barding hurts the attacker for 2", c[0].Damage == 2);
+
+		c = pair("VampiricBanner", null);
+		c[0].Damage = 10;
+		fight(c);
+		check("Vampiric Banner heals 3 of 9", c[0].Damage == 7);
+
+		c = pair(null, null);
+		Gears.Equip(Put(ai, 0, Faction.Universal, 1, 5), GearItem("WarBanner"));
+		check("War Banner gives neighbors +2", NationTraits.AttackDamage(c[0], c[1]) == 11);
+
+		// The ring: hit and crit when you attack, block and counter when you defend.
+		Func<string, string, bool, float, float, string> ring = (attacker, target, attack, x, y) =>
+		{
+			c = pair(attacker, target);
+			if (attack) Gears.AdjustAttackRing(c[0], c[1], ref x, ref y); else Gears.AdjustDefenseRing(c[0], c[1], ref x, ref y);
+			return Mathf.RoundToInt(x * 100) + "/" + Mathf.RoundToInt(y * 100);
+		};
+		Action<string, string, string> same = (what, got, want) => check(what + ": " + got + (got == want ? "" : ", expected " + want), got == want);
+		same("ring without gear", ring(null, null, true, 0.8f, 0.07f), "80/7");
+		same("ring with Duelist's Lance", ring("DuelistsLance", null, true, 0.8f, 0.07f), "65/22");
+		same("ring with Duelist's Lance, limit", ring("DuelistsLance", null, true, 0.7f, 0.25f), "62/33");
+		same("ring against Feathered Cloak", ring(null, "FeatheredCloak", true, 0.8f, 0.07f), "65/7");
+		same("ring with Falconer's Eye against a cloak", ring("FalconersEye", "FeatheredCloak", true, 0.8f, 0.07f), "93/7");
+		same("block without gear", ring(null, null, false, 0.15f, 0.05f), "15/5");
+		same("block with Feathered Cloak", ring(null, "FeatheredCloak", false, 0.15f, 0.05f), "30/5");
+		same("block against Falconer's Eye", ring("FalconersEye", "FeatheredCloak", false, 0.15f, 0.05f), "0/0");
+
+		int dodges = 0, crits = 0, sure = 0;
+		c = pair("DuelistsLance", "FeatheredCloak");
+		for (int i = 0; i < 4000; i++)
+		{
+			if (Gears.RollDodge(c[0], c[1])) dodges++;
+			if (Gears.RollCrit(c[0], 5) == 10) crits++;
+		}
+		check("dice: 15% dodges, 15% crits: " + dodges / 40f + ", " + crits / 40f, Math.Abs(dodges / 40f - 15) < 3 && Math.Abs(crits / 40f - 15) < 3);
+		c = pair("FalconersEye", "FeatheredCloak");
+		for (int i = 0; i < 500; i++) if (Gears.RollDodge(c[0], c[1])) sure++;
+		check("nobody dodges Falconer's Eye", sure == 0);
+
+		// Where the card goes.
+		clear();
+		game.GetHand(ai).Clear();
+		game.GetDiscardPile(ai).Clear();
+		CardItem eye = GearItem("FalconersEye"), banner = GearItem("WarBanner");
+		var wearer = Put(ai, 1, Faction.Universal, 5, 5);
+		game.DiscardCard(ai, eye);
+		Gears.Equip(wearer, eye);
+		check("Worn gear is not in the discard pile", game.GetDiscardPile(ai).Count == 0);
+		Gears.Equip(wearer, banner);
+		check("Swapped gear goes back to hand", game.GetHand(ai).Count == 1 && game.GetHand(ai)[0] == eye && wearer.GearCard == banner);
+		Gears.Drop(wearer);
+		check("Gear goes back to hand when its wearer is gone", game.GetHand(ai).Count == 2 && wearer.GearCard == null);
+		while (game.GetHand(ai).Count < 7) game.GetHand(ai).Add(eye);
+		Gears.Equip(wearer, banner);
+		Gears.Drop(wearer);
+		check("With a full hand it is discarded", game.GetHand(ai).Count == 7 && game.GetDiscardPile(ai).Contains(banner));
+		game.GetHand(ai).Clear();
+
+		// The AI: likes every piece better than keeping it, and puts it where it does something.
+		game.SetMagicPoints(ai, 5);
+		foreach (Gear gear in Enum.GetValues(typeof(Gear)))
+		{
+			if (gear == Gear.None) continue;
+			c = pair(null, null);
+			Put(ai, 0, Faction.Universal, 1, 30);
+			CardItem card = GearItem(gear.ToString());
+			int plain = BoardForecast.Score(game, ai), with = GearCard.EvaluateLanePlacement(ai, null, card);
+			check("AI wants " + card.Form.Name + " (" + plain + " -> " + with + ") and keeps its board as it was", with > plain && BoardForecast.Score(game, ai) == plain && c[0].GearCard == null);
+		}
+		c = pair(null, null);
+		Put(ai, 0, Faction.Universal, 1, 30);
+		check("AI gives Vampiric Banner to the creature that hits hard",
+			BoardForecast.ScoreGear(game, ai, GearItem("VampiricBanner"), game.GetLane(ai, 1)) >= BoardForecast.ScoreGear(game, ai, GearItem("VampiricBanner"), game.GetLane(ai, 0)));
+		int free = BoardForecast.Score(game, ai);
+		c[1].CantAttack = true;
+		check("AI knows a stunned creature won't attack", BoardForecast.Score(game, ai) > free);
+		clear();
+		check("Gear can't be played with nobody to wear it", !GearItem("WarBanner").Form.CanPlay(ai, -1));
 		return bad;
 	}
 

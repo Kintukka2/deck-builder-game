@@ -25,6 +25,11 @@ public static class BattleBot
 	private static double shotAt, floopStarted;
 	private static bool flooping;
 	private static double limit, started, stepAt;
+	private static string ringTap = "";
+	private static string ringResult;
+	private static int ringLane;
+	private static double ringCheckAt;
+	private static readonly HashSet<string> rings = new HashSet<string>();
 	private static int deckStep = -1;   // -1 not started, -2 done
 	private static readonly List<string> problems = new List<string>();
 	private const string SelfTest = "BattleBot self-test";
@@ -42,6 +47,8 @@ public static class BattleBot
 	private static readonly SortedDictionary<string, int> traits = new SortedDictionary<string, int>();
 	private static readonly SortedDictionary<string, int> floops = new SortedDictionary<string, int>();
 	private static readonly HashSet<CreatureScript> flooped = new HashSet<CreatureScript>();
+	private static readonly HashSet<CreatureScript> dead = new HashSet<CreatureScript>();
+	private static readonly HashSet<CreatureScript> geared = new HashSet<CreatureScript>();
 	private static readonly HashSet<string> phases = new HashSet<string>();
 
 	static BattleBot()
@@ -52,6 +59,7 @@ public static class BattleBot
 		speed = float.Parse(Env("BOT_SPEED", "1"));
 		maxTurns = int.Parse(Env("BOT_TURNS", "10"));
 		limit = double.Parse(Env("BOT_SECONDS", "240"));
+		ringTap = Env("BOT_RING", "");
 		started = EditorApplication.timeSinceStartup;
 		NationTraits.Triggered += what =>
 		{
@@ -111,6 +119,7 @@ public static class BattleBot
 			UnityEngine.Debug.LogException(new Exception(SelfTest));   // proves exceptions reach OnLog
 		}
 		if (now - started > limit) { Finish("TIMEOUT in phase " + lastPhase + (launched ? "" : " (battle never launched)")); return; }
+		if (exceptions.Values.Sum() > 500) { Finish("stopped: exceptions every frame"); return; }
 		if (!EditorApplication.isPlaying) return;
 		string scenes = string.Join("+", Enumerable.Range(0, UnityEngine.SceneManagement.SceneManager.sceneCount).Select(i => UnityEngine.SceneManagement.SceneManager.GetSceneAt(i).name).ToArray());
 		if (scenes != lastScenes) { lastScenes = scenes; Note("scenes: " + scenes); }
@@ -129,6 +138,8 @@ public static class BattleBot
 		LandscapeManagerScript lands = LandscapeManagerScript.GetInstance();
 		BattlePhaseManager phaseMgr = BattlePhaseManager.GetInstance();
 		if (lands == null || phaseMgr == null || !GameState.Instance.IsSetUp || GameState.Instance.LandscapeManager == null) return;
+
+		if (ringTap.Length > 0 && TapRing()) return;
 
 		if (Env("BOT_SIM", "") == "1")
 		{
@@ -184,7 +195,7 @@ public static class BattleBot
 
 		DebugFlagsScript.GetInstance().stopTutorial = true;
 		GlobalFlags.Instance.stopTutorial = true;
-		info.AutoBattleSetting = true;
+		info.AutoBattleSetting = ringTap.Length == 0;
 		// Skip the cutscene that plays before a quest's first win.
 		if (quest.NisPreLaunch != null) typeof(QuestData).GetProperty("NisPreLaunch").SetValue(quest, null, null);
 		Shot("menu");
@@ -199,6 +210,7 @@ public static class BattleBot
 		if (mine.Length > 0) deck = NationDeck(mine, deck.Leader);
 		if (Env("BOT_PLAYER_CARDS", "").Length > 0) deck = CardDeck(Env("BOT_PLAYER_CARDS", "").Split(','), deck.Leader);
 		Deck enemy = theirs.Length > 0 ? NationDeck(theirs, LeaderManager.Instance.CreateLeader(quest.LeaderID, 1)) : null;
+		if (Env("BOT_ENEMY_CARDS", "").Length > 0) enemy = CardDeck(Env("BOT_ENEMY_CARDS", "").Split(','), LeaderManager.Instance.CreateLeader(quest.LeaderID, 1));
 		var go = new GameObject("BattleBot", typeof(AudioSource), typeof(NisLaunchHelper), typeof(QuestLaunchHelper));
 		UnityEngine.Object.DontDestroyOnLoad(go);
 		go.GetComponent<QuestLaunchHelper>().LaunchQuest(questId, deck, enemy);
@@ -210,7 +222,8 @@ public static class BattleBot
 	private static Deck CardDeck(string[] ids, LeaderItem leader)
 	{
 		var deck = new Deck { Name = "Bot_Cards" };
-		for (int i = 0; i < 4; i++) deck.AddLandscape((LandscapeType)CardDataManager.Instance.GetCard(ids[i % ids.Length]).Faction);
+		var lands = ids.Select(id => CardDataManager.Instance.GetCard(id).Faction).Where(f => f != Faction.Universal).ToList();
+		for (int i = 0; i < 4; i++) deck.AddLandscape((LandscapeType)lands[i % lands.Count]);
 		for (int i = 0; i < 16; i++) deck.AddCard(new CardItem(CardDataManager.Instance.GetCard(ids[i % ids.Length])));
 		deck.Leader = leader;
 		return deck;
@@ -281,6 +294,8 @@ public static class BattleBot
 				(t.parent != null ? t.parent : t).gameObject.SetActive(false);
 			}
 			Shot("deck-builder");
+			int gear = decks.Inventory.Count(c => c.Form.Gear != Gear.None);
+			Check(gear == 8, "starter pack gave " + gear + " of 8 pieces of gear");
 			Find("BottomButtons/LandscapeButton").SendMessage("OnClick", SendMessageOptions.DontRequireReceiver);
 			Wait(2);
 			break;
@@ -324,6 +339,45 @@ public static class BattleBot
 			return;
 		}
 		deckStep++;
+	}
+
+	// Taps the battle ring where BOT_RING says (Hit, Crit or Miss, whichever of them is there) and notes
+	// what came of it. True while the ring is turning.
+	private static bool TapRing()
+	{
+		CWBattleSequenceController ring = CWBattleSequenceController.GetInstance();
+		if (ring == null) return false;
+		if (ringResult != null && EditorApplication.timeSinceStartup >= ringCheckAt)
+		{
+			Note(ringResult + " -> " + LaneHealth());
+			ringResult = null;
+			ring.roundLimit = 1000000;
+		}
+		if (!ring.animateFlag) return false;
+		float at = ring.currentAngle;
+		bool hit = at >= ring.hitAreaStart && at < ring.hitAreaEnd, crit = at >= ring.critAreaStart && at <= ring.critAreaEnd;
+		if (ring.round < 4 && !(ringTap == "Hit" ? hit : ringTap == "Crit" ? crit : !hit && !crit)) return true;
+		bool attack = ring.player == PlayerType.User;
+		ringLane = attack ? ring.lane : 3 - ring.lane;
+		ringResult = (attack ? "you attack" : "you defend") + " in lane " + ringLane + ", ring " + (ring.hitAreaEnd - ring.hitAreaStart).ToString("0.00") + "/" + (ring.critAreaEnd - ring.critAreaStart).ToString("0.00")
+			+ ", " + (hit ? "Hit" : crit ? "Crit" : "Miss") + ": " + LaneHealth();
+		if (rings.Add(ringResult.Split(':')[0].Split(',')[1])) Shot("ring");
+		// Lets the game's own waiting loop stop the ring, as a tap does, so the battle waits for the attack.
+		ring.animateFlag = false;
+		ring.roundLimit = ring.round;
+		ringCheckAt = EditorApplication.timeSinceStartup + 1.7 / speed;
+		return true;
+	}
+
+	private static string LaneHealth()
+	{
+		GameState game = GameState.Instance;
+		Func<PlayerType, int, string> show = (side, lane) =>
+		{
+			CreatureScript c = game.GetCreature(side, lane);
+			return game.GetHealth(side) + (c == null ? "" : " (" + c.ATK + " attack, " + c.Health + " health" + (c.GearCard == null ? "" : ", " + c.GearCard.Form.Name) + ")");
+		};
+		return "you " + show(PlayerType.User, ringLane) + " enemy " + show(PlayerType.Opponent, 3 - ringLane);
 	}
 
 	private static void PlaceLandscapes(LandscapeManagerScript lands)
@@ -397,7 +451,7 @@ public static class BattleBot
 		{
 			var listener = (CardScript)typeof(GameState).GetField("TargetingListener", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(game);
 			PlayerType side = phase == BattlePhase.P1SetupLanePlyr ? PlayerType.User : PlayerType.Opponent;
-			Lane target = listener == null ? null : game.GetLanes(side).FirstOrDefault(l => listener.SelectionFilter(l));
+			Lane target = listener == null ? null : game.GetLanes(side).OrderBy(l => l.HasCreature() && l.GetCreature().GearCard != null).FirstOrDefault(l => listener.SelectionFilter(l));
 			if (target != null && listener.Flooping) { Note("  targets lane " + target.Index); game.SelectTarget(target.Index); Wait(0.5); return; }
 		}
 		double waited = EditorApplication.timeSinceStartup - floopStarted;
@@ -414,6 +468,18 @@ public static class BattleBot
 		if (Floop()) return;
 		foreach (CardItem card in game.GetHand(PlayerType.User).OrderByDescending(c => c.Form.Cost).ToList())
 		{
+			if (card.Form.Gear != Gear.None && game.GetLanes(PlayerType.User).Any(l => l.HasCreature() && l.GetCreature().GearCard == null) && card.Form.CanPlay(PlayerType.User, -1))
+			{
+				Note("player plays " + card.Form.Name);
+				Count(played, "player gear", 1);
+				// What happens once a spell card has been dragged onto the board.
+				PanelManagerBattle panels = PanelManagerBattle.GetInstance();
+				panels.StartCoroutine(panels.PlaySpellFx(card, PlayerType.User));
+				flooping = true;
+				floopStarted = EditorApplication.timeSinceStartup;
+				Wait(1.2 / speed);
+				return;
+			}
 			if (card.Form.Type != CardType.Creature && card.Form.Type != CardType.Building) continue;
 			// Lanes facing an enemy creature first, so creatures actually fight each other.
 			foreach (Lane lane in game.GetLanes(PlayerType.User).OrderByDescending(l => l.OpponentLane.HasCreature()))
@@ -459,6 +525,8 @@ public static class BattleBot
 				if (c.Flooped && !flooped.Contains(c)) { flooped.Add(c); Count(floops, (side == PlayerType.User ? "player " : "enemy ") + c.Data.Form.Name, 1); }
 				if (!c.Flooped) flooped.Remove(c);
 				if (!damage.TryGetValue(c, out before) && side == PlayerType.Opponent) Count(played, "enemy " + c.Data.Form.Faction, 1);
+				if (c.Health <= 0 && dead.Add(c)) Note((side == PlayerType.User ? "player " : "enemy ") + c.Data.Form.Name + " in lane " + lane.Index + " dies" + (phase.ToString().EndsWith("1Battle") == (side == PlayerType.User) ? " in its own attack or from poison" : "") + ", poison " + c.Poison);
+				if (c.GearCard != null && geared.Add(c)) Note((side == PlayerType.User ? "player " : "enemy ") + c.Data.Form.Name + " in lane " + lane.Index + " wears " + c.GearCard.Form.Name);
 				if (c.Damage > before && (phase == BattlePhase.P1Battle || phase == BattlePhase.P2Battle))
 				{
 					string by = c.Enemy == null ? "?" : c.Enemy.Data.Form.Faction.ToString();

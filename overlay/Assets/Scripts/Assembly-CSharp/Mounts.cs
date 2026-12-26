@@ -41,7 +41,7 @@ public static class Mounts
 		return creature.Data.Form.Mount != Mount.None && !creature.OnFoot;
 	}
 
-	// Bonuses and penalties carry over to the survivor; damage doesn't, and left-over damage is lost.
+	// Bonuses, penalties and gear carry over to the survivor; damage and poison don't, and left-over damage is lost.
 	public static bool TryFall(CreatureScript creature)
 	{
 		if (creature.MarkedForDeath || !Ready(creature))
@@ -50,6 +50,7 @@ public static class Mounts
 		}
 		creature.OnFoot = true;
 		creature.Damage = 0;
+		creature.Poison = 0;
 		if (creature.DEF < 1)
 		{
 			creature.DEFMod = 1 - creature.BaseDEF;
