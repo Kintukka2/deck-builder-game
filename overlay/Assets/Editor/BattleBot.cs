@@ -213,6 +213,7 @@ public static class BattleBot
 		if (!readied) { Ready(); return; }
 		int magic = int.Parse(Env("BOT_MAGIC", "0"));
 		if (magic > 0 && GameState.Instance.CurrentMagicPoints < magic) GameState.Instance.CurrentMagicPoints = magic;
+		if (PickDiscard()) return;
 		if (flooping) { ContinueFloop(phase); return; }
 		if (ZoomStep(phase) || TapStep(phase)) return;
 		if (phase == BattlePhase.P1Setup) PlayerTurn(phaseMgr);
@@ -711,6 +712,17 @@ public static class BattleBot
 			return true;
 		}
 		return false;
+	}
+
+	// Some floops open the discard pile and wait until the player taps a card in it.
+	private static bool PickDiscard()
+	{
+		CWDiscardCard pick = UnityEngine.Object.FindObjectsByType<CWDiscardCard>(FindObjectsSortMode.None).FirstOrDefault(c => c.filterScript != null && c.card != null && !c.filterScript.CardSelected && c.filterScript.CardFilter(c.card));
+		if (pick == null) return false;
+		Note("  picks " + pick.card.Form.Name + " from the discard pile");
+		pick.SendMessage("OnClick");
+		Wait(1);
+		return true;
 	}
 
 	private static void ContinueFloop(BattlePhase phase)
