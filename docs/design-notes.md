@@ -51,27 +51,47 @@ First version, in `Mounts.cs`; which cards are mounted is data (`patches/010-mou
   Pirate Bear, and their Gold versions.
 - The enemy AI counts the second life. The look is the same model, smaller, until there is art.
 - Balance is parked: with mounts, Emerald, Frostfang and Sapphire win about 60% in the simulator.
-- Next: mount cards that put a rider back in the saddle, after gear.
+- Later, with the run: mount cards that put a rider back in the saddle.
 
-## Gear (planned next)
+## Gear
 
-One mount and one piece of gear per creature. Gear belongs to the unit, buildings to the lane. Gear stays
-with the survivor when a mount falls. Hit, crit and block use the battle ring: when you attack 80% of it
-hits and 7% crits (double damage), when you defend 15% blocks and 5% counters. The enemy has no ring and
-auto-battle skips it, so both need a dice roll with the same odds. Limit crit and dodge to about a third.
+Cards you play on your own creature. One mount and one piece of gear per creature: gear belongs to the unit,
+buildings to the lane. Rules in `Gears.cs`, numbers and texts in `patches/011-gear.sh`.
 
-| Gear | Effect |
-|---|---|
-| Falconer's Eye | never misses, beats dodge |
-| Duelist's Lance | crit area three times larger |
-| Feathered Cloak | block area doubled (dodge) |
-| Venom Fang | poison: 2 damage a turn for 3 turns |
-| Net Launcher | first hit stuns: the target skips its next attack |
-| Spiked Barding | attackers take 2 damage |
-| Vampiric Banner | heals a third of the damage dealt |
-| War Banner | neighbors get +1 attack |
+| Gear | Cost | Effect |
+|---|---|---|
+| Falconer's Eye | 1 | never misses, can't be blocked or dodged |
+| Duelist's Lance | 2 | +15% crit chance (crits do double damage) |
+| Feathered Cloak | 2 | +15% dodge |
+| Venom Fang | 2 | poison: 3 damage, then 2, then 1 |
+| Net Launcher | 2 | first hit stuns: the target can't attack on its next turn |
+| Spiked Barding | 1 | attackers take 2 damage |
+| Vampiric Banner | 2 | heals a third of the damage dealt |
+| War Banner | 1 | neighbors get +2 attack |
 
-Then the roguelite run (one act, about 6 battles, card rewards, one camp stop, a boss), then joining them up.
+- When the wearer dies, leaves play or changes gear, the gear goes back to its owner's hand (lost if the hand
+  is full). A rider or beast that survives a mount fall keeps the gear and loses the poison.
+- When you attack, gear changes the size of the crit and miss areas on the battle ring; when you defend, the
+  block area. Where the game has no ring (enemy attacks, auto-battle) only the gear's bonus is rolled as dice,
+  so fights without gear are exactly as before. Crit and dodge bonuses stop at a third.
+- Poison bites at the end of the other side's battle, just before the victim's turn. A new dose refreshes it,
+  it doesn't stack. The net works once each time it is put on, and not when hitting back.
+- The enemy AI plays gear, and picks the creature it helps most. It never replaces gear already worn.
+- A creature that can't attack no longer starts a ring. An attacker that dies in its own attack is now removed.
+- The look is a line of text under the health bar and a borrowed spell picture, until there is art.
+
+Where the ideas come from:
+
+- Gear survives its bearer and returns to hand: [Legends of Runeterra](https://outof.games/realms/legends-of-runeterra/cards/keywords/equipment).
+- Poison that fades by one each turn: [Slay the Spire](https://slaythespire.wiki.gg/wiki/Debuffs).
+- Gear that changes what a unit does rather than its numbers, and thorns: [Wildfrost charms](https://wildfrostwiki.com/Charms).
+- Equipment as cards placed on a unit: [Monster Train 2](https://store.steampowered.com/app/2742830/Monster_Train_2/).
+- For the run: charms fixed to a card for the whole run (Wildfrost), and team-wide artifacts
+  ([Tape to Tape](https://store.steampowered.com/app/1566200/Tape_to_Tape)).
+
+## Next
+
+The roguelite run (one act, about 6 battles, card rewards, one camp stop, a boss), then joining them up.
 
 ## Battle rules (from Card Wars, to adapt)
 
@@ -239,8 +259,9 @@ offline with a local save. The battle bot always runs with the address pointed a
 `tools/battle-test.sh` plays a real battle from boot to combat with a fresh save and reports
 creature damage, exceptions and pictures. It fails if creatures never damage each other or
 anything throws. With `BOT_DECK_BUILDER=1` it first builds a deck
-and picks landscapes in the deck builder. It plays the player's floops too. `NationCheck.Run` checks the trait rules, and that the AI's forecast equals the real damage. Not covered yet: the
-player's spells and commander ability, and the shop. Note that the port replaces Unity's `Debug` class with one that
+and picks landscapes in the deck builder. It plays the player's floops too. `NationCheck.Run` checks the trait rules, and that the AI's forecast equals the real damage. It plays gear on the player's
+creatures, and `BOT_RING=Hit|Crit|Miss` taps the battle ring. Not covered yet: the player's other spells and
+commander ability, and the shop. Note that the port replaces Unity's `Debug` class with one that
 prints nothing, so use `UnityEngine.Debug` when a message has to appear.
 
 ## Workflow

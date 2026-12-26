@@ -170,8 +170,13 @@ public static class NationTraits
 		{
 			Report(attacker, "Strong", "+" + strong, null);
 		}
+		int rally = Gears.Rally(attacker);
+		if (rally > 0)
+		{
+			Report(attacker, "War Banner", "+" + rally, ATTACK_UP);
+		}
 		attacker.HasAttacked = true;
-		return attack + wall + ambush + rage + strong;
+		return attack + wall + ambush + rage + strong + rally;
 	}
 
 	// Iron neighbors of an Iron creature.
@@ -244,6 +249,7 @@ public static class NationTraits
 			game.DealDamage(!attacker.Owner, BOMB_DAMAGE);
 			Report(attacker, "Bombing Run", "-" + BOMB_DAMAGE, null);
 		}
+		Gears.AfterFight(attacker, target);
 	}
 
 	// Caravan.

@@ -111,6 +111,8 @@ public static class BattleSim
 			}
 			sb.AppendLine(line + total.Rate.ToString("0.0").PadLeft(10));
 		}
+		var worn = cards.Where(c => CardDataManager.Instance.GetCard(c.Key).Gear != Gear.None).OrderByDescending(c => c.Value.Rate).ToList();
+		if (worn.Count > 0) sb.AppendLine("\nwin % of decks with this gear: " + string.Join(", ", worn.Select(c => CardDataManager.Instance.GetCard(c.Key).Name + " " + c.Value.Rate.ToString("0")).ToArray()));
 		sb.AppendLine("\nwin % of decks with this card (new nations have only six cards, so theirs always equal the nation's):");
 		foreach (var n in all)
 		{
@@ -165,7 +167,7 @@ public static class BattleSim
 	private static string[] Ids(Deck d) { return d.GetCards().Select(c => c.Form.ID).Distinct().ToArray(); }
 	private static void Add(Tally t, int result) { t.Games++; if (result > 0) t.Wins++; if (result == 0) t.Draws++; }
 
-	// Creatures only, with the same costs for everyone (the new nations have 6 cards: 1 2 2 3 4 5).
+	// Creatures (and SIM_GEAR random pieces of gear), with the same costs for everyone (the new nations have 6 cards: 1 2 2 3 4 5).
 	// Nations with more cards get a random pick for each cost. Three copies of each: 18 cards.
 	private static Deck NationDeck(LandscapeType nation)
 	{
@@ -179,6 +181,8 @@ public static class BattleSim
 			pool.Remove(pick);
 			for (int i = 0; i < 3; i++) deck.AddCard(new CardItem(pick));
 		}
+		var gear = CardDataManager.Instance.GetCards(CardType.Spell).Where(c => c.Gear != Gear.None).ToList();
+		for (int i = int.Parse(Env("SIM_GEAR", "0")); i > 0; i--) deck.AddCard(new CardItem(gear[UnityEngine.Random.Range(0, gear.Count)]));
 		return deck;
 	}
 
@@ -244,6 +248,7 @@ public static class BattleSim
 			AIDecision choice = AIManager.Instance.MakeDecision();
 			if (choice == null) break;
 			if (choice.IsFloop) { game.FloopCard(Me, choice.LaneChoice.Index, CardType.Creature); floops++; }
+			else if (choice.CardChoice.Form.Type == CardType.Spell) { Cast(game, choice.CardChoice); plays++; }
 			else { Summon(game, choice.LaneChoice.Index, choice.CardChoice); plays++; }
 			RemoveDead(game);
 		}
@@ -256,12 +261,33 @@ public static class BattleSim
 			// Same as CreatureBattleScript.DealDamage.
 			if (target != null && !target.Helpless)
 			{
-				target.TakeDamage(attacker, NationTraits.AttackDamage(attacker, target));
+				if (Gears.RollDodge(attacker, target)) continue;
+				target.TakeDamage(attacker, Gears.RollCrit(attacker, NationTraits.AttackDamage(attacker, target)));
 				NationTraits.AfterFight(game, attacker, target);
 			}
-			else game.DealDamage(Foe, NationTraits.AttackDamage(attacker, null) - game.GetATKPenalty(Me));
+			else
+			{
+				int damage = Gears.RollCrit(attacker, NationTraits.AttackDamage(attacker, null) - game.GetATKPenalty(Me));
+				game.DealDamage(Foe, damage);
+				Gears.Drain(attacker, damage);
+			}
 			RemoveDead(game);
 		}
+		for (int i = 0; i < 4; i++) Gears.TickPoison(game.GetCreature(Foe, i));
+		RemoveDead(game);
+	}
+
+	// GameState.CastSpell without the voices and quest counters.
+	private static void Cast(GameState game, CardItem card)
+	{
+		game.AddMagicPoints(Me, -card.Form.DetermineCost(Me), false);
+		game.RemoveCardFromHand(Me, card);
+		game.DiscardCard(Me, card);
+		var spell = (SpellScript)Activator.CreateInstance(card.Form.GetScriptClass());
+		spell.Owner = Me;
+		spell.Data = card;
+		spell.GameInstance = game;
+		spell.Cast();
 	}
 
 	// GameState.DoResultSummon and FinishSummoning without the models.

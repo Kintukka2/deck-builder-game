@@ -7,6 +7,7 @@
 #   SIM_HP=25                            hero health
 #   SIM_OFF=Swamp,Sand                   play without these nations' traits (internal names)
 #   SIM_MATCHUPS=0                       play without strong-against bonuses
+#   SIM_GEAR=4                           give each deck this many random pieces of gear
 #   SIM_SEED=1                           another number plays other games
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"

@@ -6,6 +6,8 @@
 #   BOT_PLAYER_DECK=Nations_Test_Deck    give the player that deck
 #   BOT_PLAYER_NATION=Swamp  BOT_ENEMY_NATION=Emerald   full decks of one nation (internal names)
 #   BOT_PLAYER_CARDS=Creature_Pig,...    a deck of just these cards
+#   BOT_ENEMY_CARDS=...                  the same for the enemy
+#   BOT_RING=Crit                        tap the battle ring for Hit, Crit or Miss instead of auto-battle
 #   BOT_MAGIC=10                         both sides start with this much magic
 #   BOT_SPEED=4                          run the game faster
 #   BOT_DECK_BUILDER=1                   first build a deck in the deck builder, then fight with it
