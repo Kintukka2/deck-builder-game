@@ -194,7 +194,7 @@ public static class Gears
 		return (dealt <= 0) ? 0 : Math.Max(1, Mathf.FloorToInt(dealt * percent / 100f + 0.5f));
 	}
 
-	private static bool Counterattack(CreatureScript attacker)
+	public static bool Counterattack(CreatureScript attacker)
 	{
 		BattlePhaseManager phases = BattlePhaseManager.GetInstance();
 		return phases != null && phases.Phase == (attacker.Owner == PlayerType.User ? BattlePhase.P2Battle : BattlePhase.P1Battle);

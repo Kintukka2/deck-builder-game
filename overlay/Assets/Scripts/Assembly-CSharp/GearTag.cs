@@ -1,6 +1,6 @@
 using UnityEngine;
 
-// A line under a creature's health bar with its mount, its gear and what is wrong with it: "Swift Raptor  Venom Fang  Stunned  Poison 3".
+// A line under a creature's health bar with its mount, its gear, its stance and what is wrong with it: "Swift Raptor  Venom Fang  On guard  Poison 3".
 // Text until there are icons.
 public class GearTag : MonoBehaviour
 {
@@ -45,6 +45,8 @@ public class GearTag : MonoBehaviour
 		bool inPlay = creature.CurrentLane != null && creature.CurrentLane.GetCreature() == creature;
 		string text = (creature.SteedCard == null) ? string.Empty : creature.SteedCard.Form.Name;
 		text += (creature.GearCard == null) ? string.Empty : "  " + creature.GearCard.Form.Name;
+		text += (creature.Braced > 0) ? "  Braced" : string.Empty;
+		text += creature.Guarding ? "  On guard" : string.Empty;
 		bool hurt = creature.CantAttack || creature.Poison > 0;
 		text += creature.CantAttack ? "  Stunned" : string.Empty;
 		text += (creature.Poison > 0) ? "  Poison " + creature.Poison : string.Empty;

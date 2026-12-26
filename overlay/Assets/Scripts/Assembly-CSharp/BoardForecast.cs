@@ -36,6 +36,9 @@ public static class BoardForecast
 		public bool NetUsed;
 		public int Poison;
 		public bool Stunned;
+		public int Braced;
+		public bool Guarding;
+		public bool DoubleWall;
 
 		public bool CanSurviveDeath
 		{
@@ -58,7 +61,8 @@ public static class BoardForecast
 			Mounted = Mounts.KindOf(item) != Mount.None,
 			FallenAttack = Mounts.Survivor(Mounts.KindOf(item), item.OwnATK),
 			FallenDefense = Mounts.Survivor(Mounts.KindOf(item), item.OwnDEF),
-			Steed = (item.Saddled == null) ? Steed.None : item.Saddled.Steed
+			Steed = (item.Saddled == null) ? Steed.None : item.Saddled.Steed,
+			DoubleWall = game.DoubleWall[(int)player]
 		};
 		int[] magic = new int[2];
 		magic[(int)player] = -item.Form.DetermineCost(player);
@@ -183,7 +187,10 @@ public static class BoardForecast
 			Crit = Gears.CritBonus(creature),
 			NetUsed = creature.NetUsed,
 			Poison = creature.Poison,
-			Stunned = creature.CantAttack
+			Stunned = creature.CantAttack,
+			Braced = creature.Braced,
+			Guarding = creature.Guarding,
+			DoubleWall = creature.GameInstance.DoubleWall[(int)creature.Owner]
 		};
 	}
 
@@ -218,7 +225,31 @@ public static class BoardForecast
 				allies++;
 			}
 		}
-		return allies;
+		return board[side, lane].DoubleWall ? allies * 2 : allies;
+	}
+
+	// The lane of whoever takes a hit aimed at this one: Formation.Defender.
+	private static int Defender(Fighter[,] board, int side, int lane)
+	{
+		int guard = lane;
+		for (int i = lane - 1; i <= lane + 1 && !board[side, lane].Guarding; i += 2)
+		{
+			if (i >= 0 && i < 4 && board[side, i].Present && board[side, i].Guarding && (guard == lane || board[side, i].Health > board[side, guard].Health))
+			{
+				guard = i;
+			}
+		}
+		return guard;
+	}
+
+	// What lasts until this side's turn starts: Formation.StartTurn.
+	private static void StartTurn(Fighter[,] board, int side)
+	{
+		for (int i = 0; i < 4; i++)
+		{
+			board[side, i].Braced = 0;
+			board[side, i].Guarding = board[side, i].DoubleWall = false;
+		}
 	}
 
 	// Attack from War Banners next to this lane.
@@ -377,9 +408,10 @@ public static class BoardForecast
 			}
 			else
 			{
-				int dealt = Average(Hit(board, side, lane, foe, 3 - lane), attacker, target);
-				Hurt(board, foe, 3 - lane, dealt);
-				if (Traits && NationTraits.Has(attacker.Nation, Faction.Sapphire) && !board[foe, 3 - lane].Present)
+				int hit = Defender(board, foe, 3 - lane);
+				int dealt = Average(Hit(board, side, lane, foe, hit), attacker, board[foe, hit]);
+				Hurt(board, foe, hit, dealt);
+				if (Traits && NationTraits.Has(attacker.Nation, Faction.Sapphire) && !board[foe, hit].Present)
 				{
 					cards[side]++;
 				}
@@ -391,7 +423,11 @@ public static class BoardForecast
 				{
 					hero[foe] -= Mounts.DIVE;
 				}
-				UseGear(board, side, lane, foe, 3 - lane, dealt);
+				UseGear(board, side, lane, foe, hit, dealt);
+				if (target.Braced > 0 && board[side, lane].Present)
+				{
+					Hurt(board, side, lane, Soften(board, target.Braced, side, lane));
+				}
 			}
 			board[side, lane].HasAttacked = true;
 		}
@@ -417,8 +453,10 @@ public static class BoardForecast
 			}
 			TickPoison(board, foe);
 		}
+		StartTurn(board, foe);
 		Attack(board, foe, hero, cards);
 		TickPoison(board, me);
+		StartTurn(board, me);
 		if (hero[me] <= 0)
 		{
 			score -= WIN_VALUE / 2;
