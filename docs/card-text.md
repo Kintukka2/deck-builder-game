@@ -39,11 +39,13 @@ Attack and Defense stand in the bottom corners and are never repeated in the tex
 | battle | fight ✔ |
 | one of your creatures | an ally, a friendly unit |
 | this creature | it, me, self (when it could mean another card) |
-| gain +3 Attack | gets, has, is buffed by |
+| gains +3 Attack | gets, has, is buffed by |
+| loses 3 Attack (the opposite of gains) | gets -3, is lowered by, is reduced |
 | heal this creature 3 points | restore, recover |
 
-"Choose one of your creatures." when the player picks their own. "any opposing creature" when they pick from the
-other side. "creature in opposing lane" when there is no choice.
+"Choose one of your creatures." when the player picks their own. From the other side: "any opposing creature" when one
+sentence says it all ("Deal 4 Damage to any opposing creature."), and "Choose an opposing creature." when a second
+sentence follows ("It cannot use its Floop ability next turn."). "creature in opposing lane" when there is no choice.
 
 ## Keywords
 
@@ -51,6 +53,7 @@ other side. "creature in opposing lane" when there is no choice.
 - The card prints only the name. The box beside the enlarged card explains it, in one sentence.
 - The name is one or two words that sound like the thing: Ambush, Shield Wall, Blood Rage.
 - The explanation says when it happens and gives the number.
+- Inside a sentence a keyword gets one capital: "Your Mounted creatures gain +4 Attack this turn."
 
 | Keyword | Explanation |
 |---|---|
@@ -73,19 +76,74 @@ other side. "creature in opposing lane" when there is no choice.
 - What all gear or all mounts do (returning to hand, the rider fighting on) is explained once, in the box, and
   never on each card.
 
+## Buildings
+
+A building stays in its lane, so its text starts from the lane.
+
+- **Always on**: "Creature in this lane gains +4 Defense."
+- **When something happens**: the moment first, then the effect. "When your creature in this lane is destroyed, deal
+  3 Damage to the opposing Hero."
+- **Every time**: "each time", at the end. "Creature in this lane gains +3 Attack each time it uses a Floop ability."
+- **On a clock**: "at the start of your turn", at the end.
+- Say **your** creature or **opposing** creature whenever both could be meant.
+- One effect for each building. No "while this is in play": a building in play is always working.
+- Never "here". The original cards say "in this lane", and so do we.
+- Its name is a place you could walk into: Raptor Roost, Bone Cairn.
+
+| Game | How it says it |
+|---|---|
+| Card Wars, the original | "Creature in this lane heals 5 Damage at the start of your turn." |
+| [Marvel Snap](https://www.charlieintel.com/news/every-marvel-snap-location-and-effect-221968/) | "Cards here have +1 Power." / "When you play a card here, destroy it to get +2 Energy next turn." |
+| [Plants vs. Zombies Heroes](https://plantsvszombies.wiki.gg/wiki/PvZH) | "Plants here get Double Strike." |
+
+All three name the place and the target first, state what is always true as a plain fact, and open a trigger with "When".
+
 ## Flavor text
 
-Only in the box, in italics, never on the card. Every new card has one ✔.
+Flavor text has its own rules, because it does the opposite job. Rules text gives orders; flavor text tells a tiny
+story. It appears only in the box beside an enlarged card, never on the card. Every new card has one ✔.
 
-- The voice is a dry old soldier: plain words, no wonder, no shouting.
-- One or two short sentences, at most 14 words ✔.
-- It tells something about the world that the picture and the rules do not.
-- It never explains a rule, and never promises something the card does not do.
-- No puns, no modern references, no "legend says".
+**The one test:** ask "what does this mean?". If you cannot answer in one plain sentence, or the answer is
+"it just sounds good", write a new one.
 
-> **Tyrannosaur** You do not steer it. You point it.
-> **Vampiric Banner** It was white when the battle began.
-> **Woolly Rhino Guard** The North builds no walls. It feeds them.
+Every line is one of these:
+
+| Kind | Example |
+|---|---|
+| **Something that happened** | **Triceratops** It once walked through a castle wall because there was hay on the other side. |
+| **What living with it is like** | **Spiked Barding** The stable boys feed this one with a very long stick. |
+| **Somebody says it**, with who and when | **Raptor Flanker** "Only one raptor. We can take it." - last page of a border patrol's logbook |
+
+- Be concrete: people, animals, things, numbers. "Nineteen swords", not "many blades".
+- It must fit this card and no other. Swap the name: if the line still works, it is too general.
+- It should suit what the card does. Tide Captain sends creatures back, so he sends prisoners home without their boots.
+- Humor is welcome when it comes from people coping with dinosaurs. Tell it with a straight face and never explain it.
+- One or two sentences. Shorter is better, 20 words at most, not counting who says it ✔.
+- Each nation has a voice: Emerald is patient and unseen, Frostfang boasts, Sapphire tells sailors' tales.
+
+Do not write:
+
+- **Sayings that only sound wise**: "Nobody orders one. You only choose when to stop holding it."
+- **The two-beat pattern** "X does this. Y does that.": "The falcon looks. The arrow follows."
+- Puns, modern things, "legend says".
+- The rules again, or a promise the card does not keep.
+
+| Before | After |
+|---|---|
+| You do not steer it. You point it. | The stable has no door strong enough for it, only a sign asking visitors to walk slowly. |
+| The falcon looks. The arrow follows. | The falcon it came from died years ago. The eye still turns to follow mice. |
+| Nobody orders one. You only choose when to stop holding it. | "Who left the stable gate open?" - Iron Dominion quartermaster, shortly before the victory |
+
+What other games taught us:
+
+- *Something happened*, from [Magic's favorites](https://magic.wizards.com/en/articles/archive/uncharted-realms/top-20-flavor-text-2013-08-06):
+  Fodder Cannon, "Step 1: Find your cousin. Step 2: Get your cousin in the cannon. Step 3: Find another cousin."
+  The missing step is the joke, and nobody explains it.
+- *Somebody says it*, same list: Sizzle, "Of course you should fight fire with fire. You should fight everything with fire."
+- [Start from the name or the picture, one idea in few words](https://magic.wizards.com/en/news/making-magic/write-stuff-2002-03-18),
+  and write from what that side believes.
+- [Puns, forced jokes and vague lines end up on players' least-liked lists](https://magic.wizards.com/en/news/making-magic/add-text-flavor-2002-03-25).
+- [Hearthstone](https://hearthstone.wiki.gg/wiki/Flavor_text) is nearly always a joke and winks at the player. We stay inside our world.
 
 ## Names
 
@@ -128,6 +186,4 @@ lane"). They are left as they are for now.
 - [Slay the Spire card list](https://slaythespire.wiki.gg/wiki/Cards_List): verb first, numerals, a keyword alone on its line.
 - [Magic: how card text is laid out](https://magic.wizards.com/en/news/making-magic/text-me-maybe-2013-12-19):
   fixed order of parts, flavor set apart.
-- [Magic: adding text to flavor](https://magic.wizards.com/en/news/making-magic/add-text-flavor-2002-03-25):
-  match the tone of the set; puns divide players.
 - [Marvel Snap's design](https://www.gamedeveloper.com/design/why-second-dinner-first-prototyped-marvel-snap-using-physical-cards): brevity first.

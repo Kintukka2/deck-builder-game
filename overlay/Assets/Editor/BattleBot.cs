@@ -140,7 +140,7 @@ public static class BattleBot
 	private static bool ZoomStep(BattlePhase phase)
 	{
 		if (zoomStep > 2 || phase != BattlePhase.P1Setup) return false;
-		CWTBTapToBringForward card = UnityEngine.Object.FindObjectsByType<CWTBTapToBringForward>(FindObjectsSortMode.None).Where(c => c.card != null).OrderByDescending(c => CardText.Notes(c.card).Length).FirstOrDefault();
+		CWTBTapToBringForward card = UnityEngine.Object.FindObjectsByType<CWTBTapToBringForward>(FindObjectsSortMode.None).Where(c => c.card != null).OrderByDescending(c => c.card.Form.ID == Env("BOT_ZOOM", "")).ThenByDescending(c => CardText.Notes(c.card).Length).FirstOrDefault();
 		if (card == null) return false;
 		if (zoomStep == 0) card.PlayZoomTween(true);
 		if (zoomStep == 1) { Shot("card-" + card.card.Form.Name); card.PlayZoomTween(false); }
@@ -757,6 +757,15 @@ public static class BattleBot
 				// What happens once a spell card has been dragged onto the board.
 				PanelManagerBattle panels = PanelManagerBattle.GetInstance();
 				panels.StartCoroutine(panels.PlaySpellFx(card, PlayerType.User));
+				flooping = true;
+				floopStarted = EditorApplication.timeSinceStartup;
+				Wait(1.2 / speed);
+				return;
+			}
+			if (card.Form.ID.StartsWith("Spell_NC2_") && card.Form.CanPlay(PlayerType.User, -1))
+			{
+				Note("player casts " + card.Form.Name);
+				PanelManagerBattle.GetInstance().StartCoroutine(PanelManagerBattle.GetInstance().PlaySpellFx(card, PlayerType.User));
 				flooping = true;
 				floopStarted = EditorApplication.timeSinceStartup;
 				Wait(1.2 / speed);

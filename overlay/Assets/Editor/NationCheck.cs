@@ -218,6 +218,12 @@ public static class NationCheck
 		return bad;
 	}
 
+	// A flavor line without the name of who says it.
+	private static string Said(string flavor)
+	{
+		return flavor.Split(new[] { "\" - " }, StringSplitOptions.None)[0];
+	}
+
 	private static CreatureScript Put(PlayerType side, int lane, Faction nation, int atk, int def, Mount mount = Mount.None)
 	{
 		GameState game = GameState.Instance;
@@ -341,13 +347,15 @@ public static class NationCheck
 		{
 			string flavor = CardText.Flavor(form);
 			if (CardText.Notes(new CardItem(form)).Contains("MISSING")) check("missing text in the notes of " + form.ID, false);
-			if (!form.ID.StartsWith("Creature_NC_") && form.Gear == Gear.None && form.Steed == global::Steed.None) continue;
+			if (!form.ID.StartsWith("Creature_NC_") && !form.ID.Contains("_NC2_") && form.Gear == Gear.None && form.Steed == global::Steed.None) continue;
+			string folder = (form.Type == CardType.Creature) ? "Creatures/" + form.Faction.VisualBase() : (form.Type == CardType.Building) ? "Buildings" : "Spells";
+			if (Resources.Load<Texture>("Textures/CardArt/" + folder + "/" + form.SpriteName) == null) check("picture of " + form.ID + " in " + folder, false);
 			string text = new CardItem(form).Description.Split('\n')[0];
 			string slip = banned.FirstOrDefault(word => System.Text.RegularExpressions.Regex.IsMatch(text, "\\b" + word + "\\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
-			if (slip == null && text.EndsWith(".") && text.Length <= 110 && flavor.Length > 0 && flavor.Split(' ').Length <= 14) written++;
+			if (slip == null && text.EndsWith(".") && text.Length <= 110 && flavor.Length > 0 && Said(flavor).Split(' ').Length <= 20) written++;
 			else check("writing rules: " + form.ID + ": " + text + " / " + flavor, false);
 		}
-		check("31 new cards follow the writing rules (" + written + ")", written == 31);
+		check("39 new cards follow the writing rules (" + written + ")", written == 39);
 		check("The number is on the card: " + GearItem("VenomFang").Description, GearItem("VenomFang").Description.Contains("POISON 3"));
 
 		var c = pair("VenomFang", null);
@@ -500,7 +508,42 @@ public static class NationCheck
 			if (card.Mount == Mount.Beast) beasts++;
 			if (card.Mount != Mount.None && !card.RawDescription.EndsWith("MOUNTED")) check("text on " + card.ID, false);
 		}
-		check("18 cards with riders, 10 with beasts: " + riders + ", " + beasts, riders == 18 && beasts == 10);
+		check("21 cards with riders, 10 with beasts: " + riders + ", " + beasts, riders == 21 && beasts == 10);
+
+		// The second set's own effects.
+		foreach (string id in new[] { "Creature_NC2_ThornWhisperer", "Creature_NC2_MammothBreaker", "Creature_NC2_ReefSmuggler" })
+		{
+			CardForm form = CardDataManager.Instance.GetCard(id, false);
+			check(id + " has a working floop", form != null && IsNewFloop(form));
+		}
+		foreach (string id in new[] { "Building_NC2_RaptorRoost", "Building_NC2_BoneCairn", "Spell_NC2_SupplyTrain", "Spell_NC2_Stampede", "Spell_NC2_BreakSaddle" })
+		{
+			CardForm form = CardDataManager.Instance.GetCard(id, false);
+			check(id + " has an effect", form != null && form.GetScriptClass() != null && !form.Name.StartsWith("!!"));
+		}
+		PlayerType foe = PlayerType.Opponent;
+		for (int i = 0; i < 4; i++) { game.GetLane(me, i).Scripts[0] = null; game.GetLane(foe, i).Scripts[0] = null; }
+		CardForm stampede = CardDataManager.Instance.GetCard("Spell_NC2_Stampede", false), broken = CardDataManager.Instance.GetCard("Spell_NC2_BreakSaddle", false);
+		game.AddMagicPoints(me, 10, false);
+		game.AddMagicPoints(foe, 10, false);
+		Put(me, 0, Faction.Corn, 5, 9);
+		check("No Stampede without a mount, nothing to break", !Stampede.CanPlay(me, -1, stampede) && !BreakSaddle.CanPlay(foe, -1, broken));
+		c = Put(me, 1, Faction.Corn, 9, 12, Mount.Rider);
+		check("Now both can be played", Stampede.CanPlay(me, -1, stampede) && BreakSaddle.CanPlay(foe, -1, broken));
+		new Stampede { Data = new CardItem(stampede), Owner = me, GameInstance = game }.DoResult(c);
+		check("Stampede gives +4 Attack", c.ATK == 13);
+		NationTraits.StartTurn(game, foe);
+		check("... until the next turn starts", c.ATK == 9);
+		typeof(GameDataScript).GetField("g_gamedata", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+			.SetValue(null, new GameObject("data").AddComponent<GameDataScript>());
+		int before = BoardForecast.Score(game, foe), after = BreakSaddle.EvaluateLanePlacement(foe, null, new CardItem(broken));
+		check("AI sees worth in breaking a saddle (" + before + " -> " + after + ")", after > before);
+		new BreakSaddle { Data = new CardItem(broken), Owner = foe, GameInstance = game }.DoResult(c);
+		check("Its rider fights on at 3/4", c.OnFoot && c.ATK == 3 && c.Health == 4);
+		check("... and has no second mount to lose", !BreakSaddle.CanPlay(foe, -1, broken));
+		Put(me, 1, Faction.Swamp, 9, 12, Mount.Beast);
+		check("Beasts have no mount to lose", !BreakSaddle.CanPlay(foe, -1, broken));
+		game.GetLane(me, 0).Scripts[0] = null;
 		return bad;
 	}
 

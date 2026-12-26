@@ -1,11 +1,11 @@
 using System.Collections;
 using UnityEngine;
 
-// Prototype helper: gives the player one of each new-nation card, and one of each piece of gear, if they
-// own none of that kind, so decks with them can be built straight away. Remove once cards are earned properly.
+// Prototype helper: gives the player one of each of our own cards, set by set, if they
+// own none of that set, so decks with them can be built straight away. Remove once cards are earned properly.
 public class NationStarterPack : MonoBehaviour
 {
-	private static readonly string[] Prefixes = { "Creature_NC_", "Spell_Gear_" };
+	private static readonly string[] Prefixes = { "Creature_NC_", "Spell_Gear_", "Creature_NC2_", "Building_NC2_", "Spell_NC2_" };
 
 	[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
 	private static void Create()
