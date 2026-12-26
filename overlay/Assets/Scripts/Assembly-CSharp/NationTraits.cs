@@ -163,7 +163,7 @@ public static class NationTraits
 			return 0;
 		}
 		Faction nation = attacker.Data.Form.Faction;
-		int ambush = AmbushBonus(nation, attack, attacker.HasAttacked);
+		int ambush = AmbushBonus(nation, attack, attacker.HasAttacked && !Buildings.AlwaysAmbush(attacker.CurrentLane));
 		if (ambush > 0)
 		{
 			Report(attacker, "Ambush", "+" + ambush, ATTACK_UP);
@@ -189,10 +189,16 @@ public static class NationTraits
 			Report(attacker, "War Banner", "+" + rally, ATTACK_UP);
 		}
 		attacker.HasAttacked = true;
-		return attack + wall + ambush + rage + strong + rally;
+		int damage = attack + wall + ambush + rage + strong + rally;
+		if (Buildings.IsArena(attacker.CurrentLane))
+		{
+			Report(attacker, "Colosseum", "x2", ATTACK_UP);
+			damage = Buildings.Arena(damage);
+		}
+		return damage;
 	}
 
-	// Iron neighbors of an Iron creature. After a Banner Knight's Floop each counts twice.
+	// Iron neighbors of an Iron creature. One in a Gatehouse counts twice, and after a Banner Knight's Floop everyone does.
 	public static int WallAllies(CreatureScript creature)
 	{
 		int allies = 0;
@@ -202,14 +208,14 @@ public static class NationTraits
 			{
 				if (lane != null && Is(lane.GetCreature(), Faction.Plains))
 				{
-					allies++;
+					allies += Buildings.WallWeight(lane);
 				}
 			}
 		}
 		return creature.GameInstance.DoubleWall[(int)creature.Owner] ? allies * 2 : allies;
 	}
 
-	// Smoke Flier, Ankylosaur, then Shield Wall.
+	// Smoke Flier, Ankylosaur, Mead Hall, then Shield Wall.
 	public static int ReduceDamage(CreatureScript defender, int amount)
 	{
 		if (defender.Evading && Formation.Evade(amount) < amount)
@@ -221,6 +227,12 @@ public static class NationTraits
 		{
 			Report(defender, "Thick hide", "-" + (amount - Mounts.Hide(amount)), DEFENSE_UP);
 			amount = Mounts.Hide(amount);
+		}
+		int cover = (defender.Damage > 0) ? Buildings.MeadCover(defender.CurrentLane) : 0;
+		if (Buildings.Mead(amount, cover) < amount)
+		{
+			Report(defender, "Mead Hall", "-" + (amount - Buildings.Mead(amount, cover)), DEFENSE_UP);
+			amount = Buildings.Mead(amount, cover);
 		}
 		if (amount <= 1)
 		{
@@ -269,7 +281,7 @@ public static class NationTraits
 		}
 		if (Is(attacker, Faction.Cotton) && attacker.ATK > 0)
 		{
-			int bombs = Bombs(game.DoubleBombs[(int)attacker.Owner]);
+			int bombs = Bombs(game.DoubleBombs[(int)attacker.Owner]) + Buildings.ExtraBombs(attacker.CurrentLane);
 			game.DealDamage(!attacker.Owner, bombs);
 			Report(attacker, "Bombing Run", "-" + bombs, null);
 		}
@@ -301,12 +313,13 @@ public static class NationTraits
 		Formation.StartTurn(game, player);
 		if (!Off.Contains(Faction.Sand) && game.CreatureFactionCount(player, Faction.Sand) >= CARAVAN_SIZE)
 		{
-			game.AddMagicPoints(player, CARAVAN_MAGIC, false);
+			int magic = CARAVAN_MAGIC + Buildings.CaravanBonus(game, player);
+			game.AddMagicPoints(player, magic, false);
 			foreach (Lane lane in game.GetLanes(player))
 			{
 				if (Is(lane.GetCreature(), Faction.Sand))
 				{
-					Report(lane.GetCreature(), "Caravan", "+" + CARAVAN_MAGIC + " magic", POINT_UP);
+					Report(lane.GetCreature(), "Caravan", "+" + magic + " magic", POINT_UP);
 					break;
 				}
 			}

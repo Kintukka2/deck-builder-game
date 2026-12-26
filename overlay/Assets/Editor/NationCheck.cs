@@ -96,6 +96,7 @@ public static class NationCheck
 		bad += CheckForecast(report);
 		bad += CheckIron(report);
 		bad += CheckNations(report);
+		bad += CheckBuildings(report);
 		bad += CheckSwap(report);
 		bad += CheckGear(report);
 		bad += CheckExpedition(report);
@@ -819,6 +820,357 @@ public static class NationCheck
 		return bad;
 	}
 
+	private static LaneBuilding Build(string id, PlayerType side, int lane)
+	{
+		GameState game = GameState.Instance;
+		CardForm form = CardDataManager.Instance.GetCard("Building_NC6_" + id, false);
+		var b = (LaneBuilding)form.InstanceScript();
+		b.Data = new CardItem(form);
+		b.Owner = side; b.GameInstance = game; b.CurrentLane = game.GetLane(side, lane);
+		b.CurrentLane.Scripts[1] = b;
+		b.OnCardEnterPlay(b);
+		return b;
+	}
+
+	// Our 36 buildings: what each does, what ends it, and that the AI wants it.
+	private static int CheckBuildings(StringBuilder report)
+	{
+		int bad = 0;
+		Action<string, bool> check = (what, ok) => { report.AppendLine((ok ? "OK " : "WRONG ") + what); if (!ok) bad++; };
+		GameState game = GameState.Instance;
+		PlayerType ai = PlayerType.Opponent, me = PlayerType.User;
+		var stage = new GameObject("stage");
+		CWFloopActionManager effects = Stage<CWFloopActionManager>(stage);
+		Stage<CWOpponentActionSequencer>(stage);
+		CWBattleSequenceController battle = Stage<CWBattleSequenceController>(stage);
+		CreatureManagerScript models = game.CreatureManager;
+		game.CreatureManager = game.CreatureManager ?? stage.AddComponent<CreatureManagerScript>();
+		LandscapeType[] before = Enumerable.Range(0, 4).Select(i => game.GetLane(ai, i).Type).ToArray();
+		CWFloopActionManager.Instant = true;
+		CardItem body = new CardItem(CardDataManager.Instance.GetCard("Creature_NC4_BonePicker", false));
+		CardItem coin = GearItem("WarBanner");
+		Action clear = () =>
+		{
+			foreach (PlayerType side in new[] { ai, me })
+			{
+				for (int i = 0; i < 4; i++) game.GetLane(side, i).Scripts[0] = game.GetLane(side, i).Scripts[1] = null;
+				NationTraits.StartTurn(game, side);
+				game.UndyingUsed[(int)side] = false;
+				game.GetHand(side).Clear();
+				game.GetDiscardPile(side).Clear();
+				game.SetMagicPoints(side, 6);
+			}
+			game.SetHealth(25, 25);
+			battle.result = string.Empty;
+		};
+		// The hero's health bar is not here.
+		Action<Action> quietly = act => { try { act(); } catch (NullReferenceException e) { if (!e.StackTrace.Contains("DealDamage")) throw; } };
+		Action<CreatureScript> arrive = c =>
+		{
+			for (int i = 0; i < 4; i++) foreach (CardScript s in game.GetLane(c.Owner, i).Scripts) if (s != null) s.OnCardEnterPlay(c);
+		};
+		Action<CreatureScript> floop = c =>
+		{
+			game.AddMagicPoints(c.Owner, -c.DetermineFloopCost(), false);
+			quietly(c.Floop);
+			c.Flooped = true;
+			Buildings.AfterFloop(game, c);
+		};
+		CreatureScript one, two, foe;
+
+		// Any army.
+		clear();
+		one = Put(ai, 1, Faction.Corn, 5, 10); two = Put(ai, 2, Faction.Corn, 5, 10); foe = Put(me, 2, Faction.Corn, 5, 10);
+		Build("Palisade", ai, 1);
+		check("Palisade: +6 Defense in its lane only", one.DEF == 16 && one.ATK == 5 && two.DEF == 10 && foe.DEF == 10);
+		one.Damage = 12;
+		check("... four left", one.Health == 4);
+		game.GetLane(ai, 1).GetBuilding().OnCardLeftPlay(game.GetLane(ai, 1).GetBuilding());
+		check("... gone while it is torn down", one.DEF == 10 && one.Health == 0);
+		Build("Smithy", ai, 1);
+		check("Smithy: +3 Attack", one.ATK == 8 && one.DEF == 10);
+		one.ATKMod = -20;
+		check("... never below 0, and what was lost stays lost", one.ATK == 0 && one.ATK == 0);
+		game.GetLane(ai, 1).Scripts[1] = null;
+		check("... also without it", one.ATK == 0);
+		clear();
+		one = Put(ai, 1, Faction.Corn, 5, 10);
+		Build("Barracks", ai, 1);
+		check("Barracks: +2/+3", one.ATK == 7 && one.DEF == 13);
+
+		clear();
+		one = Put(ai, 1, Faction.Corn, 5, 10); one.Damage = 6; two = Put(ai, 2, Faction.Corn, 5, 10); two.Damage = 6;
+		LaneBuilding house = Build("FieldHospital", ai, 1);
+		house.StartTurn();
+		check("Field Hospital: heals 4", one.Damage == 2 && two.Damage == 6);
+		clear();
+		one = Put(ai, 0, Faction.Corn, 5, 10); two = Put(ai, 1, Faction.Corn, 5, 10); one.Damage = 2; two.Damage = 6;
+		Build("GreatInfirmary", ai, 3).StartTurn();
+		check("Great Infirmary: everybody 3", one.Damage == 0 && two.Damage == 3);
+
+		clear();
+		foe = Put(me, 2, Faction.Universal, 5, 10);
+		Build("BallistaTower", ai, 1);
+		arrive(Put(ai, 2, Faction.Corn, 5, 10));
+		check("Ballista Tower: silent about other lanes", foe.Damage == 0);
+		arrive(Put(ai, 1, Faction.Corn, 5, 10));
+		check("... deals 4", foe.Damage == 4);
+
+		clear();
+		Build("CastleMoat", me, 2);
+		game.SetMagicPoints(ai, 9);
+		CardForm small = CardDataManager.Instance.GetCard("Creature_NC5_EggSmuggler", false), big = CardDataManager.Instance.GetCard("Creature_NC5_SiegeCrew", false);
+		check("Castle Moat: 3 may enter, 4 may not, elsewhere it may", !Buildings.KeepsOut(game.GetLane(ai, 1), small) && Buildings.KeepsOut(game.GetLane(ai, 1), big)
+			&& !Buildings.KeepsOut(game.GetLane(ai, 2), big) && !Buildings.KeepsOut(game.GetLane(ai, 1), CardDataManager.Instance.GetCard("Building_NC6_Colosseum", false)));
+		check("... nor for its own side", !Buildings.KeepsOut(game.GetLane(me, 2), big));
+
+		clear();
+		one = Play("RaptorOutrider", ai, 1); two = Play("RaptorOutrider", ai, 2);
+		int full = one.DetermineFloopCost();
+		Build("TrainingYard", ai, 1);
+		check("Training Yard: 1 less in its lane", one.DetermineFloopCost() == full - 1 && two.DetermineFloopCost() == full);
+		Build("ThousandSteps", ai, 3);
+		check("Palace of a Thousand Steps: 1 less for all", one.DetermineFloopCost() == full - 2 && two.DetermineFloopCost() == full - 1);
+		one = Play("CampCook", ai, 1);
+		check("... never below 0", one.DetermineFloopCost() == 0);
+
+		clear();
+		game.GetDiscardPile(ai).Add(body);
+		house = Build("RansomOffice", ai, 1);
+		quietly(() => house.OnCreatureDied(body));
+		check("Ransom Office: card in hand, office in the discard pile", game.GetHand(ai).Contains(body) && !game.GetDiscardPile(ai).Contains(body) && game.GetDiscardPile(ai).Contains(house.Data) && !game.LaneHasBuilding(ai, 1));
+		clear();
+		house = Build("RansomOffice", ai, 1);
+		house.OnCreatureDied(body);
+		check("... not for a card a Mourner has", game.GetHand(ai).Count == 0 && game.LaneHasBuilding(ai, 1));
+		game.GetDiscardPile(ai).Add(body);
+		for (int i = 0; i < 7; i++) game.GetHand(ai).Add(coin);
+		house.OnCreatureDied(body);
+		check("... nor with a full hand", game.GetHand(ai).Count == 7 && game.LaneHasBuilding(ai, 1));
+
+		clear();
+		Build("RoyalStables", ai, 1);
+		arrive(one = Put(ai, 1, Faction.Corn, 5, 10, Mount.Rider));
+		check("Royal Stables: +3/+4 for a rider", one.ATK == 8 && one.DEF == 14);
+		arrive(one = Put(ai, 1, Faction.Corn, 5, 10));
+		check("... not on foot", one.ATK == 5 && one.DEF == 10);
+
+		clear();
+		one = Put(ai, 0, Faction.Corn, 5, 10); two = Put(ai, 3, Faction.Corn, 5, 10);
+		Build("BeaconTower", ai, 1).OnCreatureDied(body);
+		check("Beacon Tower: +3 for neighbors", one.ATK == 8 && two.ATK == 5);
+
+		clear();
+		Put(ai, 0, Faction.Corn, 5, 10); Put(ai, 2, Faction.Sand, 5, 10); Put(ai, 3, Faction.Universal, 5, 10);
+		Build("MercenaryCamp", ai, 1);
+		arrive(one = Put(ai, 1, Faction.Plains, 5, 10));
+		check("Mercenary Camp: 3 nations, +6/+6", one.ATK == 11 && one.DEF == 16);
+
+		clear();
+		Build("TaxOffice", ai, 1).StartTurn();
+		check("Tax Office: 1 magic", game.GetMagicPoints(ai) == 7);
+
+		clear();
+		one = Put(ai, 1, Faction.Universal, 5, 40); foe = Put(me, 2, Faction.Universal, 4, 40); two = Put(ai, 2, Faction.Universal, 5, 40);
+		Build("Colosseum", ai, 1);
+		check("Colosseum: double both ways, not next door", NationTraits.AttackDamage(one, foe) == 10 && NationTraits.AttackDamage(foe, one) == 8 && NationTraits.AttackDamage(two, null) == 5);
+		Build("Colosseum", me, 2);
+		check("... two are not four times", NationTraits.AttackDamage(one, foe) == 10);
+
+		// Iron Dominion.
+		clear();
+		one = Put(ai, 1, Faction.Plains, 5, 10); two = Put(ai, 2, Faction.Plains, 5, 10); foe = Put(ai, 3, Faction.Plains, 5, 10);
+		Build("GuardPost", ai, 1);
+		check("Guard Post: here and beside", one.DEF == 12 && two.DEF == 12 && foe.DEF == 10);
+		Build("GreatKeep", ai, 3);
+		check("The Great Keep: +5 for all", one.DEF == 17 && foe.DEF == 15);
+		clear();
+		one = Put(ai, 1, Faction.Plains, 5, 40); two = Put(ai, 2, Faction.Plains, 5, 40);
+		int alone = NationTraits.AttackDamage(two, null);
+		Build("Gatehouse", ai, 1);
+		check("Gatehouse: counts twice for its neighbor (" + alone + " -> " + NationTraits.AttackDamage(two, null) + ")", NationTraits.AttackDamage(two, null) - alone == alone - 5 && alone > 5);
+		clear();
+		foe = Put(me, 2, Faction.Universal, 5, 40);
+		house = Build("SiegeWorkshop", ai, 1);
+		house.StartTurn();
+		check("Siege Workshop: 3", foe.Damage == 3);
+
+		// Emerald Collective.
+		clear();
+		one = Put(ai, 1, Faction.Emerald, 6, 40); foe = Put(me, 2, Faction.Universal, 5, 90);
+		int first = NationTraits.AttackDamage(one, foe), second = NationTraits.AttackDamage(one, foe);
+		Build("HuntersBlind", ai, 1);
+		check("Hunter's Blind: " + first + ", " + second + ", then " + first + " each time", second < first && NationTraits.AttackDamage(one, foe) == first && NationTraits.AttackDamage(one, foe) == first);
+		Build("PoisonGarden", ai, 1).StartTurn();
+		check("Poison Garden: POISON 3", foe.Poison == 3);
+
+		// Ivory Sultanate.
+		clear();
+		for (int i = 0; i < 3; i++) Put(ai, i, Faction.Sand, 5, 10);
+		NationTraits.StartTurn(game, ai);
+		int caravan = game.GetMagicPoints(ai) - 6;
+		Build("Caravanserai", ai, 1);
+		NationTraits.StartTurn(game, ai);
+		check("Caravanserai: " + caravan + " and then " + (game.GetMagicPoints(ai) - 6 - caravan), caravan > 0 && game.GetMagicPoints(ai) - 6 - caravan == caravan + 1);
+		clear();
+		Build("Caravanserai", ai, 1);
+		NationTraits.StartTurn(game, ai);
+		check("... nothing without a Caravan", game.GetMagicPoints(ai) == 6);
+
+		// Pale Covenant.
+		clear();
+		one = Put(ai, 1, Faction.Swamp, 5, 10);
+		Build("TidyGraveyard", ai, 1);
+		game.GetDiscardPile(ai).AddRange(new[] { body, body, coin });
+		check("Tidy Graveyard: +2 for two", one.DEF == 12);
+		clear();
+		CardItem other = new CardItem(body.Form);
+		game.GetDiscardPile(ai).AddRange(new[] { body, coin });
+		house = Build("OpenCrypt", ai, 1);
+		house.OnCreatureDied(body);
+		check("Open Crypt: not the one that was destroyed", game.GetHand(ai).Count == 0);
+		game.GetDiscardPile(ai).Add(other);
+		house.OnCreatureDied(body);
+		check("... another one", game.GetHand(ai).Count == 1 && game.GetHand(ai)[0] == other && game.GetDiscardPile(ai).Count == 2);
+		clear();
+		for (int i = 0; i < 4; i++) game.GetLane(ai, i).Type = LandscapeType.Swamp;
+		house = Build("RoyalTomb", ai, 1);
+		house.StartTurn();
+		check("Royal Tomb: needs a body", !game.LaneHasCreature(ai, 1));
+		game.GetDiscardPile(ai).AddRange(new[] { new CardItem(small), coin });
+		house.StartTurn();
+		one = game.GetCreature(ai, 1);
+		check("... raises it with 1 Defense", one != null && one.Health == 1 && one.Data.Form == small && game.GetDiscardPile(ai).Count == 1);
+		game.GetDiscardPile(ai).Add(body);
+		house.StartTurn();
+		check("... not on top of another", game.GetCreature(ai, 1) == one && game.GetDiscardPile(ai).Count == 2);
+		clear();
+		for (int i = 0; i < 4; i++) game.GetLane(ai, i).Type = LandscapeType.Corn;
+		game.GetDiscardPile(ai).Add(body);
+		Build("RoyalTomb", ai, 1).StartTurn();
+		check("... nor on another nation's land", !game.LaneHasCreature(ai, 1));
+
+		// Frostfang Clans.
+		clear();
+		Build("FightingPit", ai, 1);
+		arrive(one = Put(ai, 1, Faction.Frostfang, 5, 10));
+		check("Fighting Pit: 2 Damage, +3 Attack", one.Damage == 2 && one.ATK == 8);
+		clear();
+		one = Put(ai, 1, Faction.Frostfang, 5, 40);
+		Build("MeadHall", ai, 1);
+		one.TakeDamage(null, 8);
+		int whole = one.Damage;
+		one.TakeDamage(null, 8);
+		check("Mead Hall: 8 at first, then 5", whole == 8 && one.Damage == 13);
+		one.TakeDamage(null, 2);
+		check("... at least 1", one.Damage == 14);
+
+		// Sapphire Armada.
+		clear();
+		int[] bonus = (int[])typeof(GameState).GetField("BonusPoints", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance).GetValue(game);
+		bonus[(int)ai] = 0;
+		one = Put(ai, 1, Faction.Sapphire, 50, 40); foe = Put(me, 2, Faction.Corn, 5, 10);
+		Build("FishMarket", ai, 1);
+		foe.TakeDamage(one, 5);
+		int early = bonus[(int)ai] + game.GetMagicPoints(ai);
+		foe.TakeDamage(one, 50);
+		check("Fish Market: 2 magic for a win only", early == 6 && bonus[(int)ai] + game.GetMagicPoints(ai) == 8);
+		bonus[(int)ai] = 0;
+		clear();
+		one = Put(ai, 1, Faction.Sapphire, 5, 40);
+		int draws = game.GetCardsInDeck(ai).Count;
+		var deckCards = new[] { new CardItem(small), new CardItem(small), new CardItem(small) };
+		foreach (CardItem c in deckCards) game.GetCardsInDeck(ai).Add(c);
+		Build("SmugglersCove", ai, 1);
+		Buildings.AfterHeroHit(one, 0);
+		check("Smuggler's Cove: nothing for a miss", game.GetHand(ai).Count == 0);
+		Buildings.AfterHeroHit(one, 5);
+		check("... a card for a hit", game.GetHand(ai).Count == 1);
+		Build("GrandBazaar", ai, 1).StartTurn();
+		check("Grand Bazaar: a card", game.GetHand(ai).Count == 2);
+		Build("KiteTower", ai, 2);
+		arrive(Put(ai, 2, Faction.Cotton, 5, 5));
+		check("Kite Tower: a card", game.GetHand(ai).Count == 3 && game.GetCardsInDeck(ai).Count == draws);
+		foe = Put(me, 2, Faction.Universal, 5, 40);
+		Build("CannonFort", ai, 1).StartTurn();
+		check("Cannon Fort: 3 for three cards", foe.Damage == 3);
+
+		// Skybound Order.
+		clear();
+		one = Put(ai, 1, Faction.Cotton, 5, 40); foe = Put(me, 2, Faction.Universal, 5, 40);
+		quietly(() => NationTraits.AfterFight(game, one, foe));
+		int plain = 25 - game.GetHealth(me);
+		Build("LaunchTower", ai, 1);
+		quietly(() => NationTraits.AfterFight(game, one, foe));
+		check("Launch Tower: " + plain + " and then " + (25 - game.GetHealth(me) - plain), plain > 0 && 25 - game.GetHealth(me) - plain == plain + 2);
+		game.SetHealth(25, 25);
+		battle.result = "Crit";
+		house = Build("BombFactory", ai, 1);
+		quietly(house.StartTurn);
+		check("Bomb Factory: 2, whatever happened before", game.GetHealth(me) == 23);
+
+		// Jade Dynasty: together they must not Floop forever.
+		clear();
+		one = Play("OldCampaigner", ai, 1);
+		for (int i = 0; i < 4; i += (i == 0 ? 2 : 1)) Put(ai, i, Faction.Corn, 5, 5);
+		Build("MountainDojo", ai, 1);
+		check("Mountain Dojo: first Floop", !one.Flooped && one.CanFloop());
+		floop(one);
+		check("... a second one", !one.Flooped);
+		floop(one);
+		check("... no third", one.Flooped);
+		game.GetLane(ai, 1).GetBuilding().StartTurn(); one.Flooped = false;
+		floop(one);
+		check("... again next turn", !one.Flooped);
+		clear();
+		Build("MountainDojo", ai, 0); Build("ThousandSteps", ai, 1); Build("HallOfMasters", ai, 2); Build("TrainingYard", ai, 3);
+		for (int i = 0; i < 4; i++) { one = Play(i == 0 ? "CampCook" : "HiredBlade", ai, i); one.ATKMod = 0; Put(me, i, Faction.Universal, 5, 90); }
+		two = game.GetCreature(ai, 2);
+		int attack = two.ATK, defense = two.DEF, used = 0;
+		game.SetMagicPoints(ai, 20);
+		for (int round = 0; round < 50; round++)
+		{
+			one = Enumerable.Range(0, 4).Select(i => game.GetCreature(ai, i)).FirstOrDefault(c => !c.Flooped && game.GetMagicPoints(ai) >= c.DetermineFloopCost());
+			if (one == null) break;
+			floop(one);
+			used++;
+		}
+		check("Four creatures, a Dojo, a Palace, a Hall and a Yard: " + used + " Floops, not more", used == 5);
+		check("Hall of Masters: +1/+1 for each", two.ATK == attack + 5 && two.DEF == defense + 5);
+
+		// The AI wants each of them somewhere, and asking changes nothing. Same board, with and without a creature in the lane.
+		foreach (CardForm form in CardDataManager.Instance.GetCards(CardType.Building).Where(c => c.ID.Contains("_NC6_")))
+		{
+			string told = string.Empty;
+			bool wanted = false, same = true;
+			for (int variant = 0; variant < 4; variant++)
+			{
+				clear();
+				Faction own = (form.Faction == Faction.Universal) ? Faction.Corn : form.Faction;
+				Put(ai, 0, own, 6, 20).Damage = 6;
+				Put(ai, 2, own, 6, 20).Damage = 6;
+				if (variant % 2 == 0) { Play("RaptorOutrider", ai, 1).Damage = 6; if (own != Faction.Corn) Put(ai, 1, own, 6, 20).Damage = 6; }
+				if (variant < 2) Put(me, 2, Faction.Universal, 7, 20);
+				Put(me, 1, Faction.Universal, 5, 20);
+				game.GetDiscardPile(ai).AddRange(new[] { body, body });
+				game.GetHand(ai).AddRange(new[] { coin, coin, coin });
+				int now = game.ScoreBoard(), then = new CardItem(form).EvaluateLanePlacement(ai, game.GetLane(ai, 1));
+				same &= game.ScoreBoard() == now && !game.LaneHasBuilding(ai, 1);
+				wanted |= then > now;
+				told += " " + now + ">" + then;
+			}
+			check("AI wants " + form.Name + ":" + told, wanted && same);
+		}
+
+		clear();
+		CWFloopActionManager.Instant = false;
+		for (int i = 0; i < 4; i++) game.GetLane(ai, i).Type = before[i];
+		game.CreatureManager = models;
+		typeof(CWFloopActionManager).GetField("g_floopManager", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).SetValue(null, null);
+		UnityEngine.Object.DestroyImmediate(stage);
+		return bad;
+	}
+
 	// The original creatures of the nations are gone and everything that named them now finds a new card.
 	private static int CheckSwap(StringBuilder report)
 	{
@@ -846,6 +1198,18 @@ public static class NationCheck
 		List<CardForm> hired = listed.Where(c => c.Faction == Faction.Universal).ToList();
 		check("twelve mercenaries, and in gold, no original left", hired.Count == 24 && hired.All(c => c.ID.Contains("_NC5_")) && hired.Count(c => c.Quality == Quality.Gold) == 12
 			&& string.Join(string.Empty, hired.Where(c => c.Quality == Quality.Standard).Select(c => c.Cost).OrderBy(c => c).Select(c => c.ToString()).ToArray()) == "111222334455");
+
+		int houses = 0;
+		foreach (Dictionary<string, object> row in SQUtils.ReadJSONData("db_Buildings.json"))
+		{
+			string id = (string)row["ID"];
+			if (id.Contains("_NC")) continue;
+			CardForm now = CardDataManager.Instance.GetCard(id, false);
+			if (CardSwap.IsReplaced(id) && now != null && now.ID.Contains("_NC") && now.Type == CardType.Building && now.Faction == Faction.Universal) houses++;
+			else check(id + " becomes " + (now == null ? "nothing" : now.ID), false);
+		}
+		check("27 original buildings replaced: " + houses, houses == 27);
+		check("38 buildings, all ours", CardDataManager.Instance.GetCards(CardType.Building).Count == 38 && CardDataManager.Instance.GetCards(CardType.Building).All(c => c.ID.Contains("_NC")));
 
 		var recipes = FusionManager.Instance.Load();
 		while (recipes.MoveNext()) { }
@@ -914,13 +1278,14 @@ public static class NationCheck
 			string folder = (form.Type == CardType.Creature) ? "Creatures/" + form.Faction.VisualBase() : (form.Type == CardType.Building) ? "Buildings" : "Spells";
 			if (Resources.Load<Texture>("Textures/CardArt/" + folder + "/" + form.SpriteName) == null) check("picture of " + form.ID + " in " + folder, false);
 			if (form.Type == CardType.Creature && Resources.Load<GameObject>("Summons/" + ((CreatureCard)form).ObjectName) == null) check("model of " + form.ID, false);
+			if (form.Type == CardType.Building && (Resources.Load<GameObject>("Building/" + ((BuildingCard)form).ObjectName) == null || form.GetScriptClass() == null)) check("model or effect of " + form.ID, false);
 			if (form.Type == CardType.Creature && !IsNewFloop(form)) check("floop of " + form.ID, false);
 			string text = new CardItem(form).Description.Split('\n')[0];
 			string slip = banned.FirstOrDefault(word => System.Text.RegularExpressions.Regex.IsMatch(text, "\\b" + word + "\\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
 			if (slip == null && text.EndsWith(".") && text.Length <= 110 && flavor.Length > 0 && Said(flavor).Split(' ').Length <= 20) written++;
 			else check("writing rules: " + form.ID + ": " + text + " / " + flavor, false);
 		}
-		check("234 new cards follow the writing rules (" + written + ")", written == 234);
+		check("270 new cards follow the writing rules (" + written + ")", written == 270);
 		check("The number is on the card: " + GearItem("VenomFang").Description, GearItem("VenomFang").Description.Contains("POISON 3"));
 
 		var c = pair("VenomFang", null);

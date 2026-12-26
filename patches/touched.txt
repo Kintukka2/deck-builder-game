@@ -61,3 +61,4 @@ Assets/Scripts/Assembly-CSharp/CWBranchSummonCam.cs
 Assets/Scripts/Assembly-CSharp/CWLootingSequenceTrigger.cs
 Assets/Scripts/Assembly-CSharp/CWLootingSequencer.cs
 Assets/Scripts/Assembly-CSharp/CWiTweenVantageCam.cs
+Assets/Scripts/Assembly-CSharp/CardScript.cs

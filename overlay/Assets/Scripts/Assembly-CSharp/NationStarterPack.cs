@@ -79,5 +79,6 @@ public class NationStarterPack : MonoBehaviour
 		GiveMissing(info, "Creature_NC3_");
 		GiveMissing(info, "Creature_NC4_");
 		GiveMissing(info, "Creature_NC5_");
+		GiveMissing(info, "Building_NC6_");
 	}
 }

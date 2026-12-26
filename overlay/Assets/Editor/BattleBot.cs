@@ -279,7 +279,7 @@ public static class BattleBot
 		// Skip the cutscene that plays before a quest's first win.
 		if (quest.NisPreLaunch != null) typeof(QuestData).GetProperty("NisPreLaunch").SetValue(quest, null, null);
 		PlayerInfoScript saved = PlayerInfoScript.GetInstance();
-		Note("save at the menu: " + saved.DeckManager.CardCount() + " cards, box " + saved.MaxInventory + ", " + saved.Coins + " coins, " + saved.Gems + " gems, own nation cards: " + string.Join(" ", saved.DeckManager.Inventory.Where(c => c.Form.ID.Contains("NC3_") || c.Form.ID.Contains("NC4_") || c.Form.ID.Contains("NC5_")).Select(c => c.Form.ID.Replace("Creature_", string.Empty)).ToArray()));
+		Note("save at the menu: " + saved.DeckManager.CardCount() + " cards, box " + saved.MaxInventory + ", " + saved.Coins + " coins, " + saved.Gems + " gems, own nation cards: " + string.Join(" ", saved.DeckManager.Inventory.Where(c => c.Form.ID.Contains("NC3_") || c.Form.ID.Contains("NC4_") || c.Form.ID.Contains("NC5_") || c.Form.ID.Contains("NC6_")).Select(c => c.Form.ID.Replace("Creature_", string.Empty)).ToArray()));
 		Shot("menu");
 		if (runNation.Length > 0)
 		{

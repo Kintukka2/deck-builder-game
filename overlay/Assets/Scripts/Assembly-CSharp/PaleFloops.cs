@@ -106,15 +106,16 @@ public class RenewUndying : Stance
 // The Pale King: a creature from the discard pile stands up in an empty lane next to him.
 public class RaiseFallen : NationFloop
 {
-	private bool CanStand(CardItem card, Lane lane)
+	// The Royal Tomb raises by the same rules.
+	public static bool CanStand(GameState game, PlayerType owner, CardItem card, Lane lane)
 	{
 		return lane != null && !lane.HasCreature() && !lane.Disabled && card.Form.Type == CardType.Creature
-			&& (card.Form.Faction == Faction.Universal || base.GameInstance.IsLaneOfLandscapeType(base.Owner, lane.Index, (LandscapeType)card.Form.Faction));
+			&& (card.Form.Faction == Faction.Universal || game.IsLaneOfLandscapeType(owner, lane.Index, (LandscapeType)card.Form.Faction));
 	}
 
 	private Lane[] Room(CardItem card)
 	{
-		return base.CurrentLane.AdjacentLanes.Where(lane => CanStand(card, lane)).ToArray();
+		return base.CurrentLane.AdjacentLanes.Where(lane => CanStand(base.GameInstance, base.Owner, card, lane)).ToArray();
 	}
 
 	private List<CardItem> Fallen
@@ -127,16 +128,16 @@ public class RaiseFallen : NationFloop
 		get { return OnlyIf(Fallen.Count > 0); }
 	}
 
-	private CreatureScript Stand(CardItem card, Lane lane)
+	public static CreatureScript Stand(GameState game, PlayerType owner, CardItem card, Lane lane)
 	{
 		CreatureScript risen = (CreatureScript)card.Form.InstanceScript();
 		risen.Data = card;
 		risen.CurrentLane = lane;
-		risen.Owner = base.Owner;
-		risen.GameInstance = base.GameInstance;
+		risen.Owner = owner;
+		risen.GameInstance = game;
 		risen.Fresh = true;
-		risen.Damage = risen.DEF - 1;
 		lane.Scripts[(int)CardType.Creature] = risen;
+		risen.Damage = risen.DEF - 1;
 		return risen;
 	}
 
@@ -148,7 +149,7 @@ public class RaiseFallen : NationFloop
 		foreach (CardItem card in Fallen)
 		{
 			Lane lane = Room(card)[0];
-			Stand(card, lane);
+			Stand(base.GameInstance, base.Owner, card, lane);
 			scores.Add(Score());
 			lane.Scripts[(int)CardType.Creature] = null;
 		}
@@ -167,7 +168,7 @@ public class RaiseFallen : NationFloop
 		Lane[] room = Room(card);
 		Lane lane = room[UnityEngine.Random.Range(0, room.Length)];
 		base.GameInstance.RemoveCardFromDiscardPile(base.Owner, card);
-		CreatureScript risen = Stand(card, lane);
+		CreatureScript risen = Stand(base.GameInstance, base.Owner, card, lane);
 		base.GameInstance.CreaturesSummoned[(int)base.Owner]++;
 		if (CWFloopActionManager.Instant)
 		{

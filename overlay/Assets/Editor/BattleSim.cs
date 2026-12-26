@@ -34,7 +34,7 @@ public static class BattleSim
 	private static readonly SortedDictionary<string, int> traits = new SortedDictionary<string, int>();
 	private static readonly Dictionary<string, Tally> cards = new Dictionary<string, Tally>();
 	private static readonly SortedDictionary<string, int> failures = new SortedDictionary<string, int>();
-	private static int plays, floops;
+	private static int plays, floops, built;
 
 	public static string Run()
 	{
@@ -53,6 +53,7 @@ public static class BattleSim
 		sb.AppendLine("mode " + mode + ", " + games + " games per pairing, hero health " + health + (off.Length == 0 ? "" : ", no trait for " + off) + (matchups ? "" : ", no matchups"));
 		if (mode == "run") Expeditions(sb, games);
 		else if (mode == "ai") CompareAI(sb, games, health);
+		else if (mode == "buildings") Houses(sb, games, health);
 		else Nations(sb, games, health);
 		CWFloopActionManager.Instant = false;
 		SetAI("traits");
@@ -121,6 +122,29 @@ public static class BattleSim
 			if (list.Count <= 6) continue;
 			Func<KeyValuePair<string, Tally>, string> show = c => CardDataManager.Instance.GetCard(c.Key).Name + " " + c.Value.Rate.ToString("0");
 			sb.AppendLine("  " + n.NationName() + ": best " + string.Join(", ", list.Take(3).Select(show).ToArray()) + "; worst " + string.Join(", ", list.Skip(list.Count - 3).Select(show).ToArray()));
+		}
+	}
+
+	// A nation's deck with two of a building in place of two creatures, against the same nation without.
+	private static void Houses(StringBuilder sb, int games, int health)
+	{
+		LandscapeType[] all = NationExtensions.Nations.ToArray();
+		foreach (CardForm form in CardDataManager.Instance.GetCards(CardType.Building).OrderBy(c => c.Faction).ThenBy(c => c.Cost))
+		{
+			var tally = new Tally();
+			built = 0;
+			for (int i = 0; i < games; i++)
+			{
+				LandscapeType nation = (form.Faction == Faction.Universal) ? all[i / 2 % all.Length] : (LandscapeType)(int)form.Faction;
+				Deck with = NationDeck(nation), without = NationDeck(nation);
+				for (int j = 0; j < 2; j++) with.GetCards().RemoveAt(UnityEngine.Random.Range(0, with.CardCount()));
+				with.AddCard(new CardItem(form));
+				with.AddCard(new CardItem(form));
+				int length;
+				int winner = Play(i % 2 == 0 ? with : without, i % 2 == 0 ? without : with, health, "traits", "traits", out length);
+				if (winner != -2) Add(tally, winner == -1 ? 0 : ((winner == 0) == (i % 2 == 0) ? 1 : -1));
+			}
+			sb.AppendLine("  " + form.Name.PadRight(28) + form.Cost + "  " + form.Faction.ToString().PadRight(10) + " wins " + tally.Rate.ToString("0") + "%, built " + ((float)built / games).ToString("0.0") + " times a game");
 		}
 	}
 
@@ -355,6 +379,7 @@ public static class BattleSim
 				int damage = Gears.RollCrit(attacker, NationTraits.AttackDamage(attacker, null) - game.GetATKPenalty(Me));
 				game.DealDamage(Foe, damage);
 				Gears.Drain(attacker, damage);
+				Buildings.AfterHeroHit(attacker, damage);
 			}
 			RemoveDead(game);
 		}
@@ -390,6 +415,7 @@ public static class BattleSim
 		game.CreaturesSummoned[(int)Me]++;
 		script.OnSummon();
 		script.FinishSummoning();
+		built += (card.Form.Type == CardType.Building) ? 1 : 0;
 	}
 
 	private static void RemoveDead(GameState game)
@@ -404,6 +430,7 @@ public static class BattleSim
 				if (dead.Health > 0) continue;
 				Formation.Bury(game, dead);
 				game.RemoveCardFromPlay(side, i, CardType.Creature);
+				if (game.LaneHasBuilding(side, i)) game.GetLane(side, i).GetBuilding().OnCreatureDied(dead.Data);
 				if (dead.CurrentLane.OpponentLane.HasCreature()) dead.CurrentLane.OpponentLane.GetCreature().OnCreatureDied(dead.Data);
 			}
 		}

@@ -369,7 +369,67 @@ The effects named in brackets are new and in `MercenaryFloops.cs`; two of them r
 - Gold cards become gold cards; the holiday cards, which had no plain version, become gold as well.
 - A save with original mercenaries is copied to `game.before-mercenaries.json` before it is converted.
 
-Still original: the spells and the buildings.
+### Buildings (`patches/023-buildings.sh`, `patches/023-buildings.patch`)
+
+Thirty-six buildings: fourteen for any army, twenty-two that only stand on their own nation's land. With Raptor Roost and Bone Cairn
+they replace the 27 originals. The split between nations is uneven on purpose. There are no gold versions. Rarity is the cost, so rewards
+treat 3 as uncommon and 4 as rare. Pictures and models are borrowed.
+
+| Nation | Building | Cost | Effect | Replaces |
+|---|---|---|---|---|
+| Any army | Palisade | 1 | Creature in this lane gains +6 Defense. | BlueCastle, ElfTeePee, Pyramidia, Sphinx, FruitCake |
+| Any army | Smithy | 1 | Creature in this lane gains +3 Attack. | RedDome, RedCastle, RedParthenon, SiloOfTruth |
+| Any army | Barracks | 1 | Creature in this lane gains +2 Attack and +3 Defense. | SandCastle, GhostCastle, CaveOfSolitude, CandyIgloo |
+| Any army | Field Hospital | 1 | Creature in this lane heals 4 Damage at the start of your turn. | NicelandsTower, ComfyCave, SandPyramid |
+| Any army | Ballista Tower | 1 | When you play a creature in this lane, deal 4 Damage to creature in opposing lane. | PalaceOfBone, SpiritTower |
+| Any army | Castle Moat | 1 | Opponent cannot play creatures that cost more than 3 in opposing lane. | ShadowPyramid |
+| Any army | Training Yard | 1 | Floop ability of creature in this lane costs 1 less Magic Point. | Stonehenge, SchoolHouse, HauntedWindmill |
+| Any army | Ransom Office | 1 | When your creature in this lane is destroyed, return it to your hand and discard this Building. | Mausoleum, PuffyCastle |
+| Any army | Royal Stables | 2 | When you play a Mounted creature in this lane, it gains +3 Attack and +4 Defense. |  |
+| Any army | Beacon Tower | 2 | When your creature in this lane is destroyed, adjacent creatures gain +3 Attack. |  |
+| Any army | Mercenary Camp | 2 | When you play a creature in this lane, it gains +2 Attack and +2 Defense for each nation among your creatures. |  |
+| Any army | Tax Office | 3 | Gain 1 Magic Point at the start of your turn. |  |
+| Any army | Great Infirmary | 3 | All your creatures heal 3 Damage at the start of your turn. |  |
+| Any army | Colosseum | 4 | Attacks of creatures in this lane and opposing lane deal double Damage. |  |
+| Iron Dominion | Guard Post | 1 | Creature in this lane and adjacent creatures gain +2 Defense. |  |
+| Iron Dominion | Gatehouse | 2 | Creature in this lane counts twice for Shield Wall. |  |
+| Iron Dominion | Siege Workshop | 3 | Deal 3 Damage to creature in opposing lane at the start of your turn. |  |
+| Iron Dominion | The Great Keep | 4 | All your creatures gain +5 Defense. |  |
+| Emerald Collective | Hunter's Blind | 2 | Each attack of creature in this lane counts as its first. |  |
+| Emerald Collective | Poison Garden | 3 | Creature in opposing lane gets POISON 3 at the start of your turn. |  |
+| Ivory Sultanate | Caravanserai | 2 | Your Caravan gives 1 more Magic Point each turn. |  |
+| Ivory Sultanate | Grand Bazaar | 3 | Draw 1 card at the start of your turn. |  |
+| Pale Covenant | Tidy Graveyard | 1 | Creature in this lane gains +1 Defense for each creature in your Discard Pile. |  |
+| Pale Covenant | Open Crypt | 2 | When your creature in this lane is destroyed, another random one returns from your Discard Pile to your hand. |  |
+| Pale Covenant | Royal Tomb | 4 | If this lane is empty, put a random creature from your Discard Pile into it with 1 Defense each turn. |  |
+| Frostfang Clans | Fighting Pit | 1 | When you play a creature in this lane, deal 2 Damage to it. It gains +3 Attack. |  |
+| Frostfang Clans | Mead Hall | 2 | Creature in this lane takes 3 less Damage while damaged. |  |
+| Sapphire Armada | Fish Market | 1 | When your creature in this lane destroys a creature, gain 2 Magic Points next turn. |  |
+| Sapphire Armada | Smuggler's Cove | 2 | When your creature in this lane damages the opposing Hero, draw 1 card. |  |
+| Sapphire Armada | Cannon Fort | 3 | Deal 1 Damage to creature in opposing lane for each card in your hand at the start of your turn. |  |
+| Jade Dynasty | Mountain Dojo | 2 | Creature in this lane can use its Floop ability twice each turn. |  |
+| Jade Dynasty | Hall of Masters | 3 | Creature in this lane gains +1 Attack and +1 Defense each time one of your creatures uses a Floop ability. |  |
+| Jade Dynasty | Palace of a Thousand Steps | 4 | Floop abilities of all your creatures cost 1 less Magic Point. |  |
+| Skybound Order | Kite Tower | 1 | When you play a creature in this lane, draw 1 card. |  |
+| Skybound Order | Launch Tower | 2 | Bombing Run of creature in this lane deals 2 more Damage. |  |
+| Skybound Order | Bomb Factory | 3 | Deal 2 Damage to the opposing Hero at the start of your turn. |  |
+
+Raptor Roost also replaces SunPyramid; Bone Cairn replaces Obelisx and Autoplucker.
+
+- What a building always does is looked up when it is needed (`Buildings` in `LaneBuildings.cs`) and never stored on the creature, so it
+  stays right when either of them moves or leaves. A creature kept alive only by a building's Defense is destroyed with the building.
+- What a building does at a moment is a method of its class (`AnyArmyBuildings.cs`, `NationBuildings.cs`).
+- Mountain Dojo readies its lane once a turn, whoever stands there, so Dojo, Palace and Hall together never Floop forever.
+- Ransom Office and Open Crypt do nothing with a full hand of seven. Ransom Office then stays in its lane.
+- Royal Tomb only raises creatures that may stand on that land. They rise while the turn begins and can be used that turn.
+- Colosseum doubles once, even with one on each side of the lanes.
+- Expeditions offer your own nation's buildings and those for any army. Starting and enemy decks have creatures only.
+- The AI counts what a building does this round plus a small amount for later turns (`Worth`). It still spends its magic on creatures
+  first: with two of a building in its deck it builds about once in five games. Valuing them higher didn't win it more games.
+  Two of a building in place of two creatures win 40 to 52% against the same nation without (`SIM_MODE=buildings`).
+- A save with original buildings is copied to `game.before-buildings.json` before it is converted.
+
+Still original: the spells.
 
 ## Battle rules (from Card Wars, to adapt)
 

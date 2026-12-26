@@ -42,6 +42,12 @@ public static class BoardForecast
 		public bool DoubleBombs;
 		public bool Mourning;
 		public bool Evading;
+		public int WallWeight;          // what our own buildings do in its lane: Settle
+		public bool AlwaysAmbush;
+		public bool Arena;
+		public int MeadCover;
+		public int ExtraBombs;
+		public bool PaysForHeroHits;
 		public bool Returned;           // destroyed next to a Mourner: back in its owner's hand
 
 		public bool CanSurviveDeath
@@ -50,25 +56,43 @@ public static class BoardForecast
 		}
 	}
 
+	// What the buildings of a lane mean to whoever fights there.
+	private static void Settle(ref Fighter fighter, Lane lane)
+	{
+		fighter.WallWeight = Buildings.WallWeight(lane);
+		fighter.AlwaysAmbush = Buildings.AlwaysAmbush(lane);
+		fighter.Arena = Buildings.IsArena(lane);
+		fighter.MeadCover = Buildings.MeadCover(lane);
+		fighter.ExtraBombs = Buildings.ExtraBombs(lane);
+		fighter.PaysForHeroHits = Buildings.PaysForHeroHits(lane);
+	}
+
 	// Score of player's side minus the other side's. lane and item: as if item were played there.
 	public static int Score(GameState game, PlayerType player, CardItem item, Lane lane)
 	{
 		Fighter[,] board = Read(game);
+		int attack = Buildings.ATK(game, player, lane), defense = Buildings.DEF(game, player, lane), wounds = 0;
+		LaneBuilding building = Buildings.On<LaneBuilding>(lane);
+		if (building != null)
+		{
+			building.Expect(item, ref attack, ref defense, ref wounds);
+		}
 		board[(int)player, lane.Index] = new Fighter
 		{
 			Present = true,
 			Nation = item.Form.Faction,
-			Attack = item.ATK,
-			Defense = item.DEF,
-			Health = item.DEF,
+			Attack = item.ATK + attack,
+			Defense = item.DEF + defense,
+			Health = item.DEF + defense - wounds,
 			UndyingUsed = game.UndyingUsed[(int)player] || Mounts.KindOf(item) != Mount.None,
 			Mounted = Mounts.KindOf(item) != Mount.None,
-			FallenAttack = Mounts.Survivor(Mounts.KindOf(item), item.OwnATK),
-			FallenDefense = Mounts.Survivor(Mounts.KindOf(item), item.OwnDEF),
+			FallenAttack = Mounts.Survivor(Mounts.KindOf(item), item.OwnATK) + attack,
+			FallenDefense = Mounts.Survivor(Mounts.KindOf(item), item.OwnDEF) + defense,
 			Steed = (item.Saddled == null) ? Steed.None : item.Saddled.Steed,
 			DoubleWall = game.DoubleWall[(int)player],
 			DoubleBombs = game.DoubleBombs[(int)player]
 		};
+		Settle(ref board[(int)player, lane.Index], lane);
 		int[] magic = new int[2];
 		magic[(int)player] = -item.Form.DetermineCost(player);
 		return Judge(game, (int)player, board, null, new int[2], magic);
@@ -174,7 +198,8 @@ public static class BoardForecast
 	{
 		Mount mount = Mounts.KindOf(creature);
 		CardForm riding = Mounts.Riding(creature);
-		return new Fighter
+		int attack = Buildings.ATK(creature), defense = Buildings.DEF(creature);
+		var fighter = new Fighter
 		{
 			Present = true,
 			Nation = creature.Data.Form.Faction,
@@ -184,8 +209,8 @@ public static class BoardForecast
 			HasAttacked = creature.HasAttacked,
 			UndyingUsed = creature.GameInstance.UndyingUsed[(int)creature.Owner] || mount != Mount.None,
 			Mounted = Mounts.Ready(creature),
-			FallenAttack = Math.Max(0, (int)((Mounts.Survivor(mount, creature.Data.OwnATK) + creature.ATKMod) * creature.ATKFactor)),
-			FallenDefense = Math.Max(1, (int)((Mounts.Survivor(mount, creature.Data.OwnDEF) + creature.DEFMod) * creature.DEFFactor)),
+			FallenAttack = Math.Max(0, (int)((Mounts.Survivor(mount, creature.Data.OwnATK) + creature.ATKMod + attack) * creature.ATKFactor)),
+			FallenDefense = Math.Max(1, (int)((Mounts.Survivor(mount, creature.Data.OwnDEF) + creature.DEFMod + defense) * creature.DEFFactor)),
 			Steed = (riding == null) ? Steed.None : riding.Steed,
 			Gear = creature.Gear,
 			GearValue = (creature.GearCard == null) ? 0 : creature.GearCard.Val1,
@@ -200,6 +225,8 @@ public static class BoardForecast
 			Mourning = creature.Mourning,
 			Evading = creature.Evading
 		};
+		Settle(ref fighter, creature.CurrentLane);
+		return fighter;
 	}
 
 	private static Fighter[,] Read(GameState game)
@@ -230,7 +257,7 @@ public static class BoardForecast
 		{
 			if (i >= 0 && i < 4 && board[side, i].Present && board[side, i].Nation == Faction.Plains)
 			{
-				allies++;
+				allies += board[side, i].WallWeight;
 			}
 		}
 		return board[side, lane].DoubleWall ? allies * 2 : allies;
@@ -280,14 +307,14 @@ public static class BoardForecast
 		int attack = attacker.Attack + ((attacker.Attack > 0) ? Rally(board, side, lane) : 0);
 		if (!Traits)
 		{
-			return attack;
+			return attacker.Arena ? Buildings.Arena(attack) : attack;
 		}
 		float health = (attacker.Defense <= 0) ? 1f : (float)attacker.Health / attacker.Defense;
-		return attack
-			+ NationTraits.WallAttack(attacker.Attack, Allies(board, side, lane))
-			+ NationTraits.AmbushBonus(attacker.Nation, attacker.Attack, attacker.HasAttacked)
+		attack += NationTraits.WallAttack(attacker.Attack, Allies(board, side, lane))
+			+ NationTraits.AmbushBonus(attacker.Nation, attacker.Attack, attacker.HasAttacked && !attacker.AlwaysAmbush)
 			+ NationTraits.RageBonus(attacker.Nation, attacker.Attack, health)
 			+ NationTraits.MatchupBonus(attacker.Nation, attacker.Attack, target);
+		return attacker.Arena ? Buildings.Arena(attack) : attack;
 	}
 
 	private static int Hit(Fighter[,] board, int side, int lane, int foe, int foeLane)
@@ -393,12 +420,13 @@ public static class BoardForecast
 		}
 	}
 
-	// What is left of damage to this creature after a Smoke Flier's dodging, an Ankylosaur's hide and the Shield Wall.
+	// What is left of damage to this creature after a Smoke Flier's dodging, an Ankylosaur's hide, a Mead Hall and the Shield Wall.
 	private static int Soften(Fighter[,] board, int damage, int side, int lane)
 	{
 		int allies = Allies(board, side, lane);
 		damage = board[side, lane].Evading ? Formation.Evade(damage) : damage;
 		damage = (board[side, lane].Steed == Steed.Ankylosaur) ? Mounts.Hide(damage) : damage;
+		damage = (board[side, lane].Health < board[side, lane].Defense) ? Buildings.Mead(damage, board[side, lane].MeadCover) : damage;
 		return (allies == 0) ? damage : NationTraits.WallDamage(damage, allies);
 	}
 
@@ -420,6 +448,7 @@ public static class BoardForecast
 				int damage = Average(Strike(board, side, lane, null), attacker, null);
 				hero[foe] -= damage;
 				Drain(board, side, lane, damage);
+				cards[side] += (attacker.PaysForHeroHits && damage > 0) ? 1 : 0;
 			}
 			else
 			{
@@ -432,7 +461,7 @@ public static class BoardForecast
 				}
 				if (Traits && NationTraits.Has(attacker.Nation, Faction.Cotton))
 				{
-					hero[foe] -= NationTraits.Bombs(attacker.DoubleBombs);
+					hero[foe] -= NationTraits.Bombs(attacker.DoubleBombs) + attacker.ExtraBombs;
 				}
 				if (attacker.Steed == Steed.Pterosaur)
 				{
