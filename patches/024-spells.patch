@@ -1,0 +1,100 @@
+--- a/Assets/Scripts/Assembly-CSharp/CWFloopActionManager.cs
++++ b/Assets/Scripts/Assembly-CSharp/CWFloopActionManager.cs
+@@ -360,7 +360,7 @@
+ 		string cardFX = GetStringFromJson(source.Data.Form.ScriptVizName, "SpawnFXCard");
+ 		string bannerFX = GetStringFromJson(source.Data.Form.ScriptVizName, "SpawnFXBanner");
+ 		string statusFX = GetStringFromJson(source.Data.Form.ScriptVizName, "SpawnFXEnemyStatus");
+-		float waitTime3 = ((!(GetStringFromJson(source.Data.Form.ScriptVizName, "DelayAfterAnimation") == string.Empty)) ? float.Parse(GetStringFromJson(source.Data.Form.ScriptName, "DelayAfterAnimation")) : 0f);
++		float waitTime3 = ((!(GetStringFromJson(source.Data.Form.ScriptVizName, "DelayAfterAnimation") == string.Empty)) ? float.Parse(GetStringFromJson(source.Data.Form.ScriptVizName, "DelayAfterAnimation")) : 0f);
+ 		if (bannerFX != string.Empty && player == PlayerType.User && DeckTarget != null)
+ 		{
+ 			TriggerImpactFX(source.Data.Form.ScriptVizName, BannerEffect.gameObject, "SpawnFXBanner", source);
+--- a/Assets/Scripts/Assembly-CSharp/CWTBDragToMove.cs
++++ b/Assets/Scripts/Assembly-CSharp/CWTBDragToMove.cs
+@@ -287,7 +287,7 @@
+ 			SLOTGameSingleton<SLOTAudioManager>.GetInstance().PlaySound(GetComponent<AudioSource>(), handCtlr.errorSound);
+ 			transform.position = originalPos.position;
+ 			tapScript.ApplySorting();
+-			if (tapScript.card.Form.Faction == Faction.Universal || GameInstance.IsLaneOfLandscapeType(PlayerType.User, num, (LandscapeType)tapScript.card.Form.Faction))
++			if ((tapScript.card.Form.Type == CardType.Spell) ? OwnSpell.HasLand(PlayerType.User, tapScript.card.Form) : tapScript.card.Form.Faction == Faction.Universal || GameInstance.IsLaneOfLandscapeType(PlayerType.User, num, (LandscapeType)tapScript.card.Form.Faction))
+ 			{
+ 				int num2 = tapScript.card.Form.DetermineCost(PlayerType.User);
+ 				int magicPoints = GameInstance.GetMagicPoints(PlayerType.User);
+--- a/Assets/Scripts/Assembly-CSharp/CardDataManager.cs
++++ b/Assets/Scripts/Assembly-CSharp/CardDataManager.cs
+@@ -137,6 +137,10 @@
+ 		Dictionary<string, object>[] array3 = data4;
+ 		foreach (Dictionary<string, object> dict3 in array3)
+ 		{
++			if (CardSwap.IsReplaced(TFUtils.LoadString(dict3, "ID")))
++			{
++				continue;
++			}
+ 			SpellCard CurrentCard3 = new SpellCard();
+ 			FillCardData(dict3, CurrentCard3);
+ 			CurrentCard3.ParticleName = TFUtils.LoadString(dict3, "Particles");
+--- a/Assets/Scripts/Assembly-CSharp/CardScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/CardScript.cs
+@@ -214,7 +214,7 @@
+ 				return false;
+ 			}
+ 		}
+-		if (card.Faction == Faction.Universal || instance.IsLaneOfLandscapeType(player, lane, (LandscapeType)card.Faction))
++		if ((card.Type == CardType.Spell) ? OwnSpell.HasLand(player, card) : card.Faction == Faction.Universal || instance.IsLaneOfLandscapeType(player, lane, (LandscapeType)card.Faction))
+ 		{
+ 			int num = card.DetermineCost(player);
+ 			int magicPoints = instance.GetMagicPoints(player);
+--- a/Assets/Scripts/Assembly-CSharp/GameState.cs
++++ b/Assets/Scripts/Assembly-CSharp/GameState.cs
+@@ -99,6 +99,12 @@
+ 	// A Powder Master has doubled the Bombing Runs of this side until its next turn starts.
+ 	public bool[] DoubleBombs = new bool[2];
+ 
++	// Form Up: this side takes less damage until its next turn. See Formation.Cover.
++	public bool[] FormedUp = new bool[2];
++
++	// Creatures of both sides destroyed since this side ended its last turn. See Formation.Bury.
++	public int[] FallenSince = new int[2];
++
+ 	private LandscapeType[] OverrideLandscapes = new LandscapeType[2]
+ 	{
+ 		LandscapeType.None,
+@@ -462,6 +468,8 @@
+ 			UndyingUsed[i] = false;
+ 			DoubleWall[i] = false;
+ 			DoubleBombs[i] = false;
++			FormedUp[i] = false;
++			FallenSince[i] = 0;
+ 			DiscardPiles[i].Clear();
+ 			OverrideLandscapes[i] = LandscapeType.None;
+ 			Discounts[i].Clear();
+@@ -2019,6 +2027,7 @@
+ 		MagicPoints[(int)player] = CurrentMagicPoints + BonusPoints[(int)player];
+ 		BonusPoints[(int)player] = 0;
+ 		FloopCountTurn[(int)player] = 0;
++		FallenSince[(int)player] = 0;
+ 		Discounts[(int)player].Clear();
+ 		FloopCostMods[(int)player] = 0;
+ 		FlatFloopCost[(int)player] = -1;
+--- a/Assets/Scripts/Assembly-CSharp/PanelManagerBattle.cs
++++ b/Assets/Scripts/Assembly-CSharp/PanelManagerBattle.cs
+@@ -450,6 +450,8 @@
+ 		{
+ 			phaseMgr.Phase = ((player != PlayerType.User) ? BattlePhase.P2SetupActionSpell : BattlePhase.P1SetupActionSpell);
+ 		}
++		// The panel that slides in was never filled for spells and showed its sample text.
++		FillCardInfo(CWFloopActionManager.GetInstance().spellPanel, card, FloopActionType.Spell);
+ 		yield return new WaitForSeconds(0.5f);
+ 		//Object particleData = SLOTGameSingleton<SLOTResourceManager>.GetInstance().LoadResource("Particles/" + ((SpellCard)card.Form).ParticleName);
+ 		GameObject particleData = Resources.Load("Particles/" + ((SpellCard)card.Form).ParticleName, typeof(GameObject)) as GameObject;
+--- a/Assets/Scripts/Assembly-CSharp/CWDestroyObject.cs
++++ b/Assets/Scripts/Assembly-CSharp/CWDestroyObject.cs
+@@ -8,7 +8,7 @@
+ 
+ 	private void Start()
+ 	{
+-		if (obj == null)
++		if (obj == null || !obj.scene.IsValid()) // some effects name their own prefab
+ 		{
+ 			obj = base.gameObject;
+ 		}

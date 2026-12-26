@@ -5,6 +5,7 @@
 #   SIM_MODE=ai SIM_AI=traits SIM_AI_BASE=port tools/balance.sh    one enemy AI against another
 #   SIM_MODE=run tools/balance.sh        whole Expeditions, how many are won and where they end
 #   SIM_MODE=buildings tools/balance.sh  a deck with two of a building against one without, for each building
+#   SIM_MODE=spells tools/balance.sh     the same for each spell
 #   SIM_GAMES=60                         games per pairing
 #   SIM_HP=25                            hero health
 #   SIM_OFF=Swamp,Sand                   play without these nations' traits (internal names)

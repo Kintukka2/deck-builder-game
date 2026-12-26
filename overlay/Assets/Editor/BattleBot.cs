@@ -24,6 +24,8 @@ public static class BattleBot
 	private static string shotName;
 	private static double shotAt, floopStarted;
 	private static bool flooping;
+	private static string cast = "";
+	private static readonly Queue<string> toCast = new Queue<string>(Env("BOT_CAST", "").Split(',').Where(id => id.Length > 0));
 	private static double limit, started, stepAt;
 	private static string ringTap = "";
 	private static string ringResult;
@@ -769,8 +771,56 @@ public static class BattleBot
 		}
 		double waited = EditorApplication.timeSinceStartup - floopStarted;
 		if (phase == BattlePhase.LootAfterP1Battle || phase == BattlePhase.LootAfterP2Battle) { OpenChest(); return; }
-		if (phase == BattlePhase.P1Setup && !UICamera.useInputEnabler) flooping = false;
+		if (phase == BattlePhase.P1Setup && !UICamera.useInputEnabler)
+		{
+			flooping = false;
+			// A look at the board after every new spell.
+			if (cast.StartsWith("Spell_NC7_")) Shot("after-" + cast.Substring(10));
+			cast = "";
+			if (Env("BOT_CAST", "") != "" && toCast.Count == 0) maxTurns = Math.Min(maxTurns, GameDataScript.GetInstance().Turn + 1);
+		}
 		else if (waited > 15) { problems.Add("a floop never finished, phase " + phase); flooping = false; }
+	}
+
+	// BOT_CAST: three creatures of our own first, then each of those spells is put into the hand and cast as soon as it can be.
+	private static bool GiveSpell()
+	{
+		GameState game = GameState.Instance;
+		if (toCast.Count == 0) return false;
+		List<CardItem> hand = game.GetHand(PlayerType.User);
+		if (hand.Count > 5) hand.RemoveRange(0, hand.Count - 5);
+		if (game.GetLanes(PlayerType.User).Count(l => l.HasCreature()) < 3)
+		{
+			foreach (Lane lane in game.GetLanes(PlayerType.User).Where(l => !l.HasCreature()))
+			{
+				CardForm form = Env("BOT_PLAYER_CARDS", "").Split(',').Select(id => CardDataManager.Instance.GetCard(id)).FirstOrDefault(f => f.Type == CardType.Creature && f.CanPlay(PlayerType.User, lane.Index));
+				if (form == null) continue;
+				var card = new CardItem(form);
+				hand.Add(card);
+				Note("player plays " + form.Name + " in lane " + lane.Index);
+				game.Summon(PlayerType.User, lane.Index, card);
+				Wait(1.5);
+				return true;
+			}
+		}
+		for (int tries = toCast.Count; tries > 0; tries--)
+		{
+			string id = toCast.Dequeue();
+			CardForm form = CardDataManager.Instance.GetCard(id);
+			if (!form.CanPlay(PlayerType.User, -1)) { toCast.Enqueue(id); continue; }
+			var card = new CardItem(form);
+			hand.Add(card);
+			Note("player casts " + form.Name + ", " + toCast.Count + " more to come");
+			cast = id;
+			// Rare ones get the leader's entrance first; the spin of an ordinary card needs a real one in the hand.
+			if (form.Rarity >= 5) CWPlayerHandsController.GetInstance().TriggerSpell(PlayerType.User, card);
+			else PanelManagerBattle.GetInstance().StartCoroutine(PanelManagerBattle.GetInstance().PlaySpellFx(card, PlayerType.User));
+			flooping = true;
+			floopStarted = EditorApplication.timeSinceStartup;
+			Wait(1.2 / speed);
+			return true;
+		}
+		return false;
 	}
 
 	// Play the best creature or building that fits, one per step; end the turn when nothing does.
@@ -778,7 +828,8 @@ public static class BattleBot
 	{
 		GameState game = GameState.Instance;
 		if (game.IsSummoning(PlayerType.User)) return;
-		if (Floop()) return;
+		if (Env("BOT_FLOOP", "") != "0" && Floop()) return;
+		if (GiveSpell()) return;
 		foreach (CardItem card in game.GetHand(PlayerType.User).OrderByDescending(c => c.Form.Cost).ToList())
 		{
 			bool mount = card.Form.Steed != Steed.None;
@@ -794,9 +845,10 @@ public static class BattleBot
 				Wait(1.2 / speed);
 				return;
 			}
-			if (card.Form.ID.StartsWith("Spell_NC2_") && card.Form.CanPlay(PlayerType.User, -1))
+			if ((card.Form.ID.StartsWith("Spell_NC2_") || card.Form.ID.StartsWith("Spell_NC7_")) && card.Form.CanPlay(PlayerType.User, -1))
 			{
 				Note("player casts " + card.Form.Name);
+				cast = card.Form.ID;
 				PanelManagerBattle.GetInstance().StartCoroutine(PanelManagerBattle.GetInstance().PlaySpellFx(card, PlayerType.User));
 				flooping = true;
 				floopStarted = EditorApplication.timeSinceStartup;
@@ -870,7 +922,7 @@ public static class BattleBot
 	// Batch mode has no Game window, so draw every active camera into a texture in depth order.
 	private static void Shot(string name)
 	{
-		if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null || shots >= (runNation.Length > 0 || Env("BOT_ZOOM", "") == "all" ? 60 : 30)) return;
+		if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null || shots >= (runNation.Length > 0 || Env("BOT_ZOOM", "") == "all" || Env("BOT_CAST", "") != "" ? 60 : 30)) return;
 		var rt = new RenderTexture(1280, 720, 24);
 		foreach (Camera cam in Camera.allCameras.Where(c => c.targetTexture == null).OrderBy(c => c.depth))
 		{
@@ -916,6 +968,7 @@ public static class BattleBot
 
 	private static void Finish(string result)
 	{
+		if (toCast.Count > 0) problems.Add("never cast " + string.Join(", ", toCast));
 		finished = true;
 		outcome = result;
 		bool reachedCombat = phases.Contains("P1Battle") || phases.Contains("P2Battle");

@@ -97,6 +97,7 @@ public static class NationCheck
 		bad += CheckIron(report);
 		bad += CheckNations(report);
 		bad += CheckBuildings(report);
+		bad += CheckSpells(report);
 		bad += CheckSwap(report);
 		bad += CheckGear(report);
 		bad += CheckExpedition(report);
@@ -1181,6 +1182,379 @@ public static class NationCheck
 	}
 
 	// The original creatures of the nations are gone and everything that named them now finds a new card.
+	// Our 36 spells: what each does, that it is only offered when it does something, and that the AI can weigh it without changing anything.
+	private static int CheckSpells(StringBuilder report)
+	{
+		int bad = 0;
+		Action<string, bool> check = (what, ok) => { report.AppendLine((ok ? "OK " : "WRONG ") + what); if (!ok) bad++; };
+		GameState game = GameState.Instance;
+		PlayerType ai = PlayerType.Opponent, me = PlayerType.User;
+		var stage = new GameObject("stage");
+		CWFloopActionManager effects = Stage<CWFloopActionManager>(stage);
+		typeof(CWFloopActionManager).GetField("persistantFX", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).SetValue(effects, new Dictionary<CardScript, GameObject>());
+		typeof(CWFloopActionManager).GetField("persistantContext", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).SetValue(effects, new Dictionary<CardScript, string>());
+		Stage<CWOpponentActionSequencer>(stage);
+		CWBattleSequenceController battle = Stage<CWBattleSequenceController>(stage);
+		CreatureManagerScript models = game.CreatureManager;
+		game.CreatureManager = game.CreatureManager ?? stage.AddComponent<CreatureManagerScript>();
+		LandscapeType[] before = Enumerable.Range(0, 4).Select(i => game.GetLane(ai, i).Type).ToArray();
+		var decks = (Deck[])typeof(GameState).GetField("Decks", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(game);
+		Deck[] own = { decks[0], decks[1] };
+		int turn = GameDataScript.GetInstance().Turn;
+		GameDataScript.GetInstance().Turn = 6;
+		CWFloopActionManager.Instant = true;
+		Func<string, CardItem> card = id => new CardItem(CardDataManager.Instance.GetCard(id, false));
+		Action<LandscapeType> land = type => { for (int i = 0; i < 4; i++) game.GetLane(ai, i).Type = type; };
+		Action clear = () =>
+		{
+			foreach (PlayerType side in new[] { ai, me })
+			{
+				for (int i = 0; i < 4; i++) game.GetLane(side, i).Scripts[0] = game.GetLane(side, i).Scripts[1] = null;
+				NationTraits.StartTurn(game, side);
+				game.UndyingUsed[(int)side] = false;
+				game.FallenSince[(int)side] = 0;
+				game.GetHand(side).Clear();
+				game.GetDiscardPile(side).Clear();
+				game.ResetCasting(side);
+				game.SetFlatFloopCost(side, -1);
+				game.SetMagicPoints(side, 6);
+			}
+			decks[0] = new Deck(); decks[1] = new Deck();
+			game.SetHealth(25, 25);
+			battle.result = string.Empty;
+			land(LandscapeType.Corn);
+		};
+		// Everything a spell could touch, as text.
+		Func<string> snapshot = () =>
+		{
+			var all = new StringBuilder();
+			foreach (PlayerType side in new[] { me, ai })
+			{
+				all.Append(game.GetHealth(side) + "/" + game.GetMagicPoints(side) + "/" + game.GetFlatFloopCost(side) + "/" + game.GetFloopCostMod(side) + "/" + game.FormedUp[(int)side] + "/" + game.FallenSince[(int)side] + "/" + game.UndyingUsed[(int)side] + "/" + game.IsCastingEnabled(side, CardType.Creature)
+					+ " hand " + string.Join(",", game.GetHand(side).Select(c => c.Form.ID).ToArray()) + " deck " + string.Join(",", game.GetDeck(side).GetCards().Select(c => c.Form.ID).ToArray()) + " pile " + string.Join(",", game.GetDiscardPile(side).Select(c => c.Form.ID).ToArray()));
+				for (int i = 0; i < 4; i++)
+				{
+					CreatureScript c = game.GetLane(side, i).GetCreature();
+					all.Append(" | " + (game.GetLane(side, i).HasBuilding() ? "B" : string.Empty) + (c == null ? "-" : c.GetHashCode() + ":" + c.CurrentLane.Index + ":" + c.ATKMod + ":" + c.DEFMod + ":" + c.Damage + ":" + c.Poison + ":" + c.HasAttacked + c.CantAttack + c.Flooped + c.OnFoot));
+				}
+			}
+			return all.ToString();
+		};
+		string played = string.Empty;
+		// GameState.CastSpell without the screen, by the AI, who first looks at what it would be worth.
+		Func<string, bool> offered = id => card("Spell_NC7_" + id).Form.CanPlay(ai, -1);
+		Func<string, bool> cast = id =>
+		{
+			CardItem item = card("Spell_NC7_" + id);
+			game.GetHand(ai).Add(item);
+			string was = snapshot();
+			if (!item.Form.CanPlay(ai, -1)) { check(id + " can't be played", false); return false; }
+			int worth = item.EvaluateLanePlacement(ai, null);
+			if (snapshot() != was) { check(id + " changes the board while the AI thinks\n  " + was + "\n  " + snapshot(), false); return false; }
+			if (worth < -2000) check(id + " is worth " + worth, false);
+			game.AddMagicPoints(ai, -item.Form.DetermineCost(ai), false);
+			game.GetHand(ai).Remove(item);
+			game.DiscardCard(ai, item);
+			var spell = (SpellScript)item.Form.InstanceScript();
+			spell.Owner = ai; spell.Data = item; spell.GameInstance = game;
+			// The hero's health bar and the player's hand are not on this stage.
+			try { spell.Cast(); } catch (NullReferenceException e) { if (!e.StackTrace.Contains("DealDamage") && !e.StackTrace.Contains("PlaceCardInHand")) throw; }
+			played += id + " ";
+			return true;
+		};
+		// The rest of it is the hand on the screen.
+		GameDataScript data = game.GameData;
+		game.GameData = GameDataScript.GetInstance();
+		Action<PlayerType> endTurn = side => { try { game.EndTurn(side); } catch (NullReferenceException) { if (side != me) throw; } };
+		CreatureScript one, two, foe, other;
+		Action four = () =>
+		{
+			clear();
+			one = Put(ai, 1, Faction.Corn, 5, 10); two = Put(ai, 2, Faction.Corn, 4, 12); foe = Put(me, 2, Faction.Corn, 6, 9); other = Put(me, 1, Faction.Corn, 3, 7);
+		};
+		one = two = foe = other = null;
+
+		clear();
+		check("no spell for an empty board but those for cards", CardDataManager.Instance.GetCards(CardType.Spell).Where(c => c.ID.Contains("_NC7_") && c.CanPlay(ai, -1)).Select(c => c.ScriptName).OrderBy(n => n).SequenceEqual(new[] { "CutTheBridge" }));
+
+		clear();
+		one = Put(ai, 0, Faction.Corn, 5, 10); foe = Put(me, 0, Faction.Corn, 6, 9);
+		cast("ForcedMarch");
+		check("Forced March: to the lane next to it", game.GetLane(ai, 1).GetCreature() == one && one.CurrentLane.Index == 1 && !game.GetLane(ai, 0).HasCreature());
+		clear();
+		for (int i = 0; i < 4; i++) Put(ai, i, Faction.Corn, 1, 1);
+		check("... not when every lane is full", !offered("ForcedMarch") && !offered("Tailwind"));
+
+		four();
+		one.Damage = 9;
+		one.GearCard = GearItem("WarBanner");
+		cast("Retreat");
+		check("Retreat: back in hand, gear too", game.GetLanes(ai).Count(l => l.HasCreature()) == 1 && game.GetHand(ai).Count >= 1);
+
+		clear();
+		one = Put(ai, 1, Faction.Corn, 5, 10);
+		game.GetHand(ai).Add(card("Creature_NC5_CampCook"));
+		check("Sell the Silver: the AI wants something to spend it on", !offered("SellTheSilver"));
+		game.GetHand(ai).Add(card("Creature_NC5_CampCook"));
+		CardItem silver = card("Spell_NC7_SellTheSilver");
+		var seller = (SpellScript)silver.Form.InstanceScript();
+		seller.Owner = ai; seller.Data = silver; seller.GameInstance = game;
+		seller.Cast();
+		check("... hand gone, 4 Magic Points", game.GetHand(ai).Count == 0 && game.GetDiscardPile(ai).Count == 2 && game.GetMagicPoints(ai) == 10);
+		played += "SellTheSilver ";
+
+		clear();
+		one = Put(ai, 1, Faction.Corn, 1, 1);
+		game.SetMagicPoints(ai, 2);
+		check("Early Retirement: not for nothing", !offered("EarlyRetirement"));
+		game.GetHand(ai).Add(card("Creature_NC5_UnpaidTyrannosaur"));
+		cast("EarlyRetirement");
+		check("... destroyed for 4 Magic Points", one.Health == 0 && game.GetMagicPoints(ai) == 5);
+		clear();
+		game.SetMagicPoints(ai, 2);
+		game.GetHand(ai).Add(card("Creature_NC5_UnpaidTyrannosaur"));
+		one = Put(ai, 1, Faction.Swamp, 1, 5);
+		cast("EarlyRetirement");
+		check("... and Undying still works", one.Health == 1 && game.UndyingUsed[(int)ai]);
+
+		four();
+		cast("BoilingOil");
+		check("Boiling Oil: 4 Damage to one", foe.Damage + other.Damage == 4 && one.Damage + two.Damage == 0);
+		four();
+		cast("ArrowStorm");
+		check("Arrow Storm: 2 to each of them", foe.Damage == 2 && other.Damage == 2 && one.Damage + two.Damage == 0);
+		four();
+		cast("SmallMeteor");
+		check("Small Meteor: 6 to everybody", new[] { one, two, foe, other }.All(c => c.Damage == 6));
+
+		four();
+		check("The King's Surgeon: nobody is hurt", !offered("KingsSurgeon"));
+		two.Damage = 11;
+		cast("KingsSurgeon");
+		check("... heals 10", two.Damage == 1);
+
+		four();
+		cast("SackOfBees");
+		check("Sack of Bees: one of them cannot attack", foe.CantAttack != other.CantAttack && !one.CantAttack);
+		endTurn(me);
+		check("... until its next turn is over", !foe.CantAttack && !other.CantAttack);
+
+		clear();
+		one = Put(ai, 1, Faction.Corn, 3, 10);
+		one.Damage = 6;
+		cast("BorrowedArmor");
+		check("Borrowed Armor: 3/10 becomes 10/3 and lives", one.ATK == 10 && one.DEF == 3 && one.Health == 1);
+		Build("Palisade", ai, 1);
+		Build("Smithy", ai, 1);
+		cast("BorrowedArmor");
+		check("... with a building, too: " + one.ATK + "/" + one.DEF, one.ATK == 3 && one.DEF == 13);
+
+		clear();
+		for (int i = 0; i < 3; i++) { game.GetHand(ai).Add(card("Creature_NC5_CampCook")); game.GetDeck(ai).AddCard(card("Creature_NC5_HiredBlade")); }
+		cast("ChangeOfPlans");
+		check("Change of Plans: five new cards", game.GetHand(ai).Count == 5 && game.GetDeck(ai).CardCount() == 1 && game.GetDiscardPile(ai).Count == 1);
+
+		clear();
+		game.DiscardCard(ai, card("Creature_NC5_CampCook"));
+		game.DiscardCard(ai, card("Spell_NC7_DiggingParty"));
+		game.DiscardCard(ai, GearItem("WarBanner"));
+		check("Digging Party: not another one, no gear, no creature", !offered("DiggingParty"));
+		game.DiscardCard(ai, card("Building_NC6_Smithy"));
+		cast("DiggingParty");
+		check("... digs up a building", game.GetHand(ai).Single().Form.ID == "Building_NC6_Smithy" && game.GetDiscardPile(ai).Count == 4);
+
+		four();
+		check("Battering Ram: nothing to ram", !offered("BatteringRam"));
+		Build("Smithy", me, 2);
+		check("(the Smithy works)", foe.ATK == 9);
+		cast("BatteringRam");
+		check("... one building less", !game.GetLane(me, 2).HasBuilding() && foe.ATK == 6 && game.GetDiscardPile(me).Count == 1);
+
+		four();
+		cast("WarDrums");
+		check("War Drums: +3 Attack", one.ATK == 8 && two.ATK == 7 && foe.ATK == 6);
+		NationTraits.StartTurn(game, me);
+		check("... for this turn", one.ATK == 5 && two.ATK == 4);
+
+		four();
+		game.GetHand(me).Add(card("Creature_NC5_CampCook"));
+		check("(the other side can play creatures)", card("Creature_NC5_CampCook").Form.CanPlay(me, 0));
+		cast("CutTheBridge");
+		check("Cut the Bridge: no creatures, but buildings", !card("Creature_NC5_CampCook").Form.CanPlay(me, 0) && card("Building_NC6_Smithy").Form.CanPlay(me, 0) && !offered("CutTheBridge"));
+		endTurn(me);
+		check("... for one turn", card("Creature_NC5_CampCook").Form.CanPlay(me, 0) || game.GetMagicPoints(me) < 1);
+
+		Func<string, int, CreatureScript> real = (id, lane) =>
+		{
+			CardItem item = card("Creature_" + id);
+			var c = (CreatureScript)item.Form.InstanceScript();
+			c.Data = item; c.Owner = ai; c.GameInstance = game; c.CurrentLane = game.GetLane(ai, lane);
+			return (CreatureScript)(c.CurrentLane.Scripts[0] = c);
+		};
+		clear();
+		foe = Put(me, 2, Faction.Corn, 6, 30); other = Put(me, 1, Faction.Corn, 3, 30);
+		one = real("NC5_HiredBlade", 1); two = real("NC5_HiredBlade", 2);
+		check("Double Rations: nobody has eaten yet", !offered("DoubleRations") && !offered("MastersLesson"));
+		one.Flooped = two.Flooped = true;
+		game.SetMagicPoints(ai, 10);
+		int seen = card("Spell_NC7_DoubleRations").EvaluateLanePlacement(ai, null);
+		cast("DoubleRations");
+		check("... both ready again, and worth " + seen, !one.Flooped && !two.Flooped);
+		one.Flooped = two.Flooped = true;
+		cast("MastersLesson");
+		check("Master's Lesson: one of them", one.Flooped != two.Flooped);
+		one.Flooped = two.Flooped = false;
+		game.SetMagicPoints(ai, 10);
+		cast("PerfectMorning");
+		check("Perfect Morning: free Floops", one.DetermineFloopCost() == 0 && two.DetermineFloopCost() == 0 && !offered("PerfectMorning"));
+		endTurn(ai);
+		check("... for this turn", one.DetermineFloopCost() > 0);
+
+		four();
+		cast("KingsAssassin");
+		check("The King's Assassin: the stronger one falls", foe.Health == 0 && other.Health == 7);
+		clear();
+		foe = Put(me, 2, Faction.Corn, 9, 12, Mount.Rider);
+		cast("KingsAssassin");
+		check("... or loses the mount", foe.Health == 4 && foe.OnFoot);
+
+		// Nations.
+		four();
+		check("a nation's spell needs its land", !offered("EveryoneDigs") && offered("ForcedMarch"));
+		game.GetLane(ai, 3).Type = LandscapeType.Plains;
+		check("... one lane of it, wherever it is dropped", offered("EveryoneDigs") && card("Spell_NC7_EveryoneDigs").Form.CanPlay(ai, 0));
+		land(LandscapeType.Plains);
+		cast("EveryoneDigs");
+		check("Everyone Digs: +4 Defense", one.DEF == 14 && two.DEF == 16 && foe.DEF == 9);
+		four(); land(LandscapeType.Plains);
+		check("Requisition Form: no building in the deck", !offered("RequisitionForm"));
+		game.GetDeck(ai).AddCard(card("Creature_NC5_CampCook"));
+		game.GetDeck(ai).AddCard(card("Building_NC6_Smithy"));
+		cast("RequisitionForm");
+		check("... it arrives", game.GetHand(ai).Single().Form.ID == "Building_NC6_Smithy" && game.GetDeck(ai).CardCount() == 1);
+		int hit = BoardForecast.Hit(foe, one);
+		cast("FormUp");
+		check("Form Up: 2 less Damage", BoardForecast.Hit(foe, one) == hit - Formation.COVER && card("Spell_NC7_FormUp").Val1 == Formation.COVER && !offered("FormUp"));
+		one.TakeDamage(null, 5);
+		two.TakeDamage(null, 1);
+		check("... never less than 1", one.Damage == 3 && two.Damage == 1);
+		NationTraits.StartTurn(game, me);
+		check("... through the other side's turn", game.FormedUp[(int)ai]);
+		NationTraits.StartTurn(game, ai);
+		one.TakeDamage(null, 5);
+		check("... and no longer", one.Damage == 8);
+
+		four(); land(LandscapeType.Emerald);
+		foe.Poison = 1;
+		cast("PoisonedWell");
+		check("Poisoned Well: everybody over there", foe.Poison == Gears.Poison(1, 2) && other.Poison == 2 && one.Poison == 0);
+		clear(); land(LandscapeType.Emerald);
+		one = Put(ai, 1, Faction.Emerald, 9, 10); two = Put(ai, 2, Faction.Corn, 9, 10); foe = Put(me, 2, Faction.Universal, 1, 30);
+		check("Back into the Trees: nobody has shown up yet", !offered("BackIntoTheTrees"));
+		one.HasAttacked = two.HasAttacked = true;
+		cast("BackIntoTheTrees");
+		check("... Emerald creatures hide again", !one.HasAttacked && two.HasAttacked);
+
+		four(); land(LandscapeType.Sand);
+		check("Collect the Tolls: the AI wants something to spend it on", !offered("CollectTheTolls"));
+		game.SetMagicPoints(ai, 4);
+		game.GetHand(ai).Add(card("Creature_NC5_UnpaidTyrannosaur"));
+		cast("CollectTheTolls");
+		check("... 1 for each creature", game.GetMagicPoints(ai) == 5);
+		four(); land(LandscapeType.Sand);
+		cast("GenerousOffer");
+		check("Generous Offer: back to its owner's hand", game.GetLanes(me).Count(l => l.HasCreature()) == 1 && game.GetHand(me).Count == 1);
+		for (int i = 0; i < 6; i++) game.GetHand(me).Add(card("Creature_NC5_CampCook"));
+		cast("GenerousOffer");
+		check("... or to the discard pile when that is full", !game.GetLanes(me).Any(l => l.HasCreature()) && game.GetHand(me).Count == 7 && game.GetDiscardPile(me).Count == 1);
+
+		clear(); land(LandscapeType.Swamp);
+		game.DiscardCard(ai, card("Building_NC6_Smithy"));
+		check("Wake-up Call: nobody sleeps", !offered("WakeUpCall") && !offered("OpenGraves"));
+		game.DiscardCard(ai, card("Creature_NC5_CampCook"));
+		game.DiscardCard(ai, card("Creature_NC4_BoneTyrant"));
+		cast("WakeUpCall");
+		check("... the biggest gets up", game.GetHand(ai).Single().Form.ID == "Creature_NC4_BoneTyrant");
+		game.DiscardCard(ai, card("Creature_NC4_BonePicker"));
+		game.DiscardCard(ai, card("Creature_NC4_JadeShogun"));
+		Put(ai, 0, Faction.Swamp, 1, 1);
+		game.SetMagicPoints(ai, 6);
+		cast("OpenGraves");
+		check("Night of the Open Graves: two of three, on their land, with 1 Defense", game.GetLanes(ai).Count(l => l.HasCreature()) == 3 && game.GetLanes(ai).Where(l => l.HasCreature()).All(l => l.GetCreature().Health == 1) && game.GetDiscardPile(ai).Any(c => c.Form.ID == "Creature_NC4_JadeShogun"));
+
+		clear(); land(LandscapeType.Swamp);
+		one = Put(ai, 1, Faction.Corn, 1, 1); two = Put(ai, 2, Faction.Corn, 8, 2); foe = Put(me, 2, Faction.Corn, 12, 8);
+		cast("BlackCandle");
+		check("Black Candle: one burns, one gets its Attack", one.Health == 1 && two.Health == 0 && foe.Health == 0);
+
+		four(); land(LandscapeType.Frostfang);
+		cast("SpicedMead");
+		check("Spiced Mead: 2 Damage and +3 Attack", one.Damage == 2 && two.Damage == 2 && one.ATK == 8 && two.ATK == 7 && foe.Damage == 0);
+		four(); land(LandscapeType.Frostfang);
+		check("Ax-Throwing Contest: nobody is hurt", !offered("AxThrowingContest"));
+		one.Damage = 1;
+		cast("AxThrowingContest");
+		check("... 3 to whoever stands across", one.Enemy.Damage == 3 && two.Enemy.Damage == 0);
+
+		four(); land(LandscapeType.Sapphire);
+		for (int i = 0; i < 4; i++) game.GetDeck(ai).AddCard(card("Creature_NC5_CampCook"));
+		check("Message in a Bottle: nobody was lost", !offered("MessageInABottle"));
+		Formation.Bury(game, one); Formation.Bury(game, foe);
+		cast("MessageInABottle");
+		check("... a card for each", game.GetHand(ai).Count == 2 && game.FallenSince[(int)me] == 2);
+		endTurn(ai);
+		check("... since your last turn", !offered("MessageInABottle") && game.FallenSince[(int)me] == 2);
+		four(); land(LandscapeType.Sapphire);
+		check("Boarding Party: an empty hand", !offered("BoardingParty"));
+		game.GetHand(me).Add(card("Creature_NC5_CampCook"));
+		cast("BoardingParty");
+		check("... changes ships", game.GetHand(me).Count == 0 && game.GetHand(ai).Count == 1);
+		check("Broadside: works with a card in hand", offered("Broadside"));
+		game.GetHand(ai).Add(card("Creature_NC5_CampCook"));
+		cast("Broadside");
+		check("... 1 for each of two cards", foe.Damage == 2 && other.Damage == 2 && one.Damage == 0);
+
+		clear(); land(LandscapeType.Cotton);
+		one = Put(ai, 0, Faction.Corn, 5, 10); foe = Put(me, 0, Faction.Corn, 6, 9);
+		game.SetHealth(1, 25);
+		cast("Tailwind");
+		check("Tailwind: anywhere, with +3 Attack", one.CurrentLane.Index != 0 && one.CurrentLane.GetCreature() == one && one.ATK == 8);
+		NationTraits.StartTurn(game, me);
+		check("... for this turn", one.ATK == 5);
+		four(); land(LandscapeType.Cotton);
+		cast("DropEverything");
+		check("Drop Everything: 2 for each creature", game.GetHealth(me) == 21);
+
+		List<CardForm> all36 = CardDataManager.Instance.GetCards(CardType.Spell).Where(c => c.ID.Contains("_NC7_")).ToList();
+		check("36 spells, all tried here", all36.Count == 36 && all36.All(c => played.Contains(c.ScriptName + " ")));
+		check("... seventeen for any army", all36.Count(c => c.Faction == Faction.Universal) == 17);
+		string shows = File.ReadAllText(Path.Combine(Application.streamingAssetsPath, "Blueprints/db_FloopActions.json"));
+		check("... each with something to see " + string.Join(", ", all36.Where(c => Resources.Load("Particles/" + ((SpellCard)c).ParticleName) == null).Select(c => c.ScriptName + " lacks " + ((SpellCard)c).ParticleName).ToArray()),
+			all36.All(c => shows.Contains("\"FloopActionID\":\"" + c.ScriptVizName + "\"") && Resources.Load("Particles/" + ((SpellCard)c).ParticleName) != null));
+		check("52 spells, all ours", CardDataManager.Instance.GetCards(CardType.Spell).Count == 52);
+		int gone = 0;
+		foreach (Dictionary<string, object> row in SQUtils.ReadJSONData("db_Spells.json"))
+		{
+			string id = (string)row["ID"];
+			if (id.Contains("_NC") || id.Contains("_Gear_") || id.Contains("_Mount_")) continue;
+			CardForm now = CardDataManager.Instance.GetCard(id, false);
+			if (CardSwap.IsReplaced(id) && now != null && now.ID.Contains("_NC7_") && now.Faction == Faction.Universal && Math.Abs(now.Cost - int.Parse(row["Cost"].ToString())) <= 1) gone++;
+			else check(id + " becomes " + (now == null ? "nothing" : now.ID), false);
+		}
+		check("48 original spells replaced: " + gone, gone == 48);
+
+		clear();
+		CWFloopActionManager.Instant = false;
+		decks[0] = own[0]; decks[1] = own[1];
+		GameDataScript.GetInstance().Turn = turn;
+		typeof(CWFloopActionManager).GetField("g_floopManager", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).SetValue(null, null);
+		for (int i = 0; i < 4; i++) game.GetLane(ai, i).Type = before[i];
+		game.CreatureManager = models;
+		game.GameData = data;
+		UnityEngine.Object.DestroyImmediate(stage);
+		return bad;
+	}
+
 	private static int CheckSwap(StringBuilder report)
 	{
 		int bad = 0, replaced = 0;
@@ -1295,7 +1669,7 @@ public static class NationCheck
 			if (slip == null && text.EndsWith(".") && text.Length <= 110 && flavor.Length > 0 && Said(flavor).Split(' ').Length <= 18 && Fresh(told, flavor, form)) written++;
 			else check("writing rules: " + form.ID + ": " + text + " / " + flavor, false);
 		}
-		check("270 new cards follow the writing rules (" + written + ")", written == 270);
+		check("306 new cards follow the writing rules (" + written + ")", written == 306);
 		check("The number is on the card: " + GearItem("VenomFang").Description, GearItem("VenomFang").Description.Contains("POISON 3"));
 
 		var c = pair("VenomFang", null);

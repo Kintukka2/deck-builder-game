@@ -429,7 +429,63 @@ Raptor Roost also replaces SunPyramid; Bone Cairn replaces Obelisx and Autopluck
   Two of a building in place of two creatures win 40 to 52% against the same nation without (`SIM_MODE=buildings`).
 - A save with original buildings is copied to `game.before-buildings.json` before it is converted.
 
-Still original: the spells.
+### Spells (`patches/024-spells.sh`, `patches/024-spells.patch`)
+
+Thirty-six spells: seventeen for any army, nineteen that need at least one lane of their nation's land, anywhere on your side. They replace
+the 48 originals. Rarity is the cost, as with buildings, and there are no gold versions. Pictures and effects are borrowed.
+
+| Nation | Spell | Cost | Effect | Replaces |
+|---|---|---|---|---|
+| Any army | Forced March | 1 | Move one of your creatures to an adjacent empty lane. | DarkPortal, WitchWay, BananaButt |
+| Any army | Retreat | 1 | Return one of your creatures to your hand. | Teleport, PortalToNowhere, UFOabduction |
+| Any army | Sell the Silver | 1 | Discard your hand. Gain 4 Magic Points. | Migraine, HotDogRain, ZazosMagicSeeds |
+| Any army | Early Retirement | 1 | Destroy one of your creatures. Gain 4 Magic Points. | ThroneOfDoom, ThroneOfGloom, FieldOfNightmares |
+| Any army | Boiling Oil | 1 | Deal 4 Damage to any opposing creature. | PsychicTempest, GrapeButt, ScrollOfBadBreath, ScrollOfFreshBreath |
+| Any army | Arrow Storm | 2 | Deal 2 Damage to all opposing creatures. | ClairvoyantDaggerStorm, FallingStar |
+| Any army | The King's Surgeon | 2 | Heal one of your creatures 10 points. | FountainOfForgiveness, SuperHug, BloodTransfusion |
+| Any army | Sack of Bees | 2 | Choose an opposing creature. It cannot attack next turn. | PumaClaw, BoneWand, SnakeEyeRing |
+| Any army | Borrowed Armor | 2 | Swap the Attack and Defense of one of your creatures. | CoughSyrup |
+| Any army | Change of Plans | 2 | Shuffle your hand into your deck. Draw 5 cards. | CrystalBall |
+| Any army | Digging Party | 2 | Return a Spell or Building from your Discard Pile to your hand. | IncredibleEgg, UnemptyCoffin |
+| Any army | Battering Ram | 2 | Destroy any opposing Building. | CornScepter, TomeOfAnkhs |
+| Any army | War Drums | 3 | Your creatures gain +3 Attack this turn. | BriefPower, ElfBlood, StrawberryButt, WizardRawk, LonelyHearts |
+| Any army | Small Meteor | 3 | Deal 6 Damage to all creatures, including yours. | CerebralBloodstorm, PieStorm, Volcano, SkullJuice |
+| Any army | Cut the Bridge | 4 | Opponent cannot play creatures next turn. | SpiritTorch, DoorOfStrength, UltimateMagicHands |
+| Any army | Double Rations | 4 | All your creatures can use their Floop abilities again this turn. | TaxReduction, BlackholePendant |
+| Any army | The King's Assassin | 5 | Destroy any opposing creature. | BubblegumButt, KungFuPower, SubliminalStrength, XMAS_MagicHotDogPie |
+| Iron Dominion | Requisition Form | 1 | Put a random Building from your deck into your hand. |  |
+| Iron Dominion | Form Up | 2 | Your creatures take 2 less Damage until your next turn. |  |
+| Iron Dominion | Everyone Digs | 3 | Your creatures gain +4 Defense. |  |
+| Emerald Collective | Poisoned Well | 2 | All opposing creatures get POISON 2. |  |
+| Emerald Collective | Back into the Trees | 2 | Ambush works again on the next attack of all your Emerald creatures. |  |
+| Ivory Sultanate | Collect the Tolls | 1 | Gain 1 Magic Point for each of your creatures. |  |
+| Ivory Sultanate | Generous Offer | 3 | Return any opposing creature to its owner's hand. |  |
+| Pale Covenant | Wake-up Call | 2 | Return a creature from your Discard Pile to your hand. |  |
+| Pale Covenant | Black Candle | 2 | Destroy one of your creatures. Deal Damage equal to its Attack to any opposing creature. |  |
+| Pale Covenant | Night of the Open Graves | 5 | Put random creatures from your Discard Pile into your empty lanes with 1 Defense. |  |
+| Frostfang Clans | Spiced Mead | 2 | Deal 2 Damage to all your creatures. They gain +3 Attack. |  |
+| Frostfang Clans | Ax-Throwing Contest | 3 | Each of your damaged creatures deals 3 Damage to creature in opposing lane. |  |
+| Sapphire Armada | Message in a Bottle | 1 | Draw 1 card for each creature destroyed since your last turn. |  |
+| Sapphire Armada | Boarding Party | 2 | Take a random card from your opponent's hand. |  |
+| Sapphire Armada | Broadside | 3 | Deal 1 Damage to all opposing creatures for each card in your hand. |  |
+| Jade Dynasty | Master's Lesson | 1 | One of your creatures can use its Floop ability again this turn. |  |
+| Jade Dynasty | Perfect Morning | 4 | Floop abilities of your creatures cost 0 Magic Points this turn. |  |
+| Skybound Order | Tailwind | 1 | Move one of your creatures to any empty lane. It gains +3 Attack this turn. |  |
+| Skybound Order | Drop Everything | 3 | Deal 2 Damage to the opposing Hero for each of your creatures. |  |
+
+- Each spell is a class named after its card (`AnyArmySpells.cs`, `NationSpells.cs`) on top of `OwnSpell.cs`. It says when it works, what
+  happens and what it is worth. The AI's thinking runs the same code on the real board and puts everything back.
+- Destroying a creature with a spell counts like any other death: riders get up and Undying works.
+- Borrowed Armor never kills. A wounded creature keeps at least 1 Defense.
+- Message in a Bottle counts since your last turn. You play cards before you fight, so "this turn" would nearly always be zero.
+- Digging Party can't return another Digging Party, gear or mounts.
+- Forced March and Tailwind may move a creature onto any land.
+- Expeditions offer your own nation's spells and those for any army.
+- The AI casts each spell rarely, 0 to 0.4 times a game with two in its deck, because creatures come first. Such decks win 35 to 58%
+  against the same nation without (`SIM_MODE=spells`, 40 games each, so these numbers are rough).
+- Two faults of the port, fixed here: the panel that slides in for a spell showed sample text instead of the card
+  (`PanelManagerBattle.cs`), and a few effects were never cleaned up (`CWDestroyObject.cs`).
+- A save with original spells is copied to `game.before-spells.json` before it is converted.
 
 ## Battle rules (from Card Wars, to adapt)
 
@@ -607,8 +663,8 @@ creature damage, exceptions and pictures. It fails if creatures never damage eac
 anything throws. With `BOT_DECK_BUILDER=1` it first builds a deck
 and picks landscapes in the deck builder. It plays the player's floops too. `NationCheck.Run` checks the trait rules, and that the AI's forecast equals the real damage. It plays gear on the player's
 creatures, and `BOT_RING=Hit|Crit|Miss` taps the battle ring. `BOT_RUN=Swamp` plays an Expedition of that nation
-through its own screens instead. Not covered yet: the player's other spells and
-commander ability, and the shop. Note that the port replaces Unity's `Debug` class with one that
+through its own screens instead. `BOT_CAST=Spell_NC7_ArrowStorm,...` casts each of those spells once and takes a picture after it.
+Not covered yet: the commander ability and the shop. Note that the port replaces Unity's `Debug` class with one that
 prints nothing, so use `UnityEngine.Debug` when a message has to appear.
 
 ## Workflow

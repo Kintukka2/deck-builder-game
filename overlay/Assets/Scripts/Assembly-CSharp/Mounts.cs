@@ -176,6 +176,20 @@ public static class Mounts
 		return (amount <= 1) ? amount : Math.Max(1, amount - HIDE);
 	}
 
+	// Its model is new (Formation.Move) and should show that the mount or the rider is gone.
+	public static void ShowFallen(CreatureScript creature)
+	{
+		if (creature.OnFoot)
+		{
+			bool beast = KindOf(creature) == Mount.Beast;
+			MountFallen.Shrink(creature, beast ? BEAST_SIZE : RIDER_SIZE);
+			if (beast)
+			{
+				MountFallen.ColorFloopButton((int)creature.Owner, creature.CurrentLane.Index, FloopButtonColor.Red);
+			}
+		}
+	}
+
 	// Bonuses, penalties and gear carry over to the survivor; damage and poison don't, and left-over damage is lost.
 	public static bool TryFall(CreatureScript creature)
 	{

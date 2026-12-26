@@ -42,6 +42,7 @@ public static class BoardForecast
 		public bool DoubleBombs;
 		public bool Mourning;
 		public bool Evading;
+		public bool FormedUp;
 		public int WallWeight;          // what our own buildings do in its lane: Settle
 		public bool AlwaysAmbush;
 		public bool Arena;
@@ -90,7 +91,8 @@ public static class BoardForecast
 			FallenDefense = Mounts.Survivor(Mounts.KindOf(item), item.OwnDEF) + defense,
 			Steed = (item.Saddled == null) ? Steed.None : item.Saddled.Steed,
 			DoubleWall = game.DoubleWall[(int)player],
-			DoubleBombs = game.DoubleBombs[(int)player]
+			DoubleBombs = game.DoubleBombs[(int)player],
+			FormedUp = game.FormedUp[(int)player]
 		};
 		Settle(ref board[(int)player, lane.Index], lane);
 		int[] magic = new int[2];
@@ -223,7 +225,8 @@ public static class BoardForecast
 			DoubleWall = creature.GameInstance.DoubleWall[(int)creature.Owner],
 			DoubleBombs = creature.GameInstance.DoubleBombs[(int)creature.Owner],
 			Mourning = creature.Mourning,
-			Evading = creature.Evading
+			Evading = creature.Evading,
+			FormedUp = creature.GameInstance.FormedUp[(int)creature.Owner]
 		};
 		Settle(ref fighter, creature.CurrentLane);
 		return fighter;
@@ -283,7 +286,7 @@ public static class BoardForecast
 		for (int i = 0; i < 4; i++)
 		{
 			board[side, i].Braced = 0;
-			board[side, i].Guarding = board[side, i].DoubleWall = board[side, i].DoubleBombs = board[side, i].Mourning = board[side, i].Evading = false;
+			board[side, i].Guarding = board[side, i].DoubleWall = board[side, i].DoubleBombs = board[side, i].Mourning = board[side, i].Evading = board[side, i].FormedUp = false;
 		}
 	}
 
@@ -420,12 +423,13 @@ public static class BoardForecast
 		}
 	}
 
-	// What is left of damage to this creature after a Smoke Flier's dodging, an Ankylosaur's hide, a Mead Hall and the Shield Wall.
+	// What is left of damage to this creature after a Smoke Flier's dodging, an Ankylosaur's hide, Form Up, a Mead Hall and the Shield Wall.
 	private static int Soften(Fighter[,] board, int damage, int side, int lane)
 	{
 		int allies = Allies(board, side, lane);
 		damage = board[side, lane].Evading ? Formation.Evade(damage) : damage;
 		damage = (board[side, lane].Steed == Steed.Ankylosaur) ? Mounts.Hide(damage) : damage;
+		damage = board[side, lane].FormedUp ? Formation.Cover(damage) : damage;
 		damage = (board[side, lane].Health < board[side, lane].Defense) ? Buildings.Mead(damage, board[side, lane].MeadCover) : damage;
 		return (allies == 0) ? damage : NationTraits.WallDamage(damage, allies);
 	}
