@@ -231,7 +231,7 @@ Sapphire never had originals; they got five more cards, which makes twelve as we
 seven. Every nation now has 12 creatures with a gold version each, costs 1-1-1-2-2-2-3-3-4-4-5-5.
 A save with originals of these nations is copied to `game.before-nations.json` before it is converted.
 
-"Replaces" lists the old cards by their internal names. The effects named in brackets are new, five or six per big nation, and play on the nation's trait. They are in
+"Replaces" lists the old cards by their internal names. The effects named in brackets are new, 28 in all, and play on the nation's trait. They are in
 `PaleFloops.cs`, `IvoryFloops.cs`, `SkyboundFloops.cs`, `JadeFloops.cs` and `WildFloops.cs`. Mourner, Smoke Flier,
 Ronin Duelist and Powder Master take a stance that lasts until their owner's next turn starts (`Formation.cs`).
 
