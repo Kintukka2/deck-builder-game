@@ -59,7 +59,7 @@ sentence follows ("It cannot use its Floop ability next turn."). "creature in op
 |---|---|
 | SHIELD WALL | +2 Attack and takes 1 less Damage for each adjacent Iron creature. |
 | AMBUSH | Deals 33% more Damage on its first attack. |
-| CARAVAN | Gain 1 extra Magic Point each turn while you have 2 Ivory creatures. |
+| CARAVAN | Gain 1 extra Magic Point each turn while you have at least 2 Ivory creatures. |
 | UNDYING | Your first Pale creature destroyed each battle survives with 1 Defense. |
 | BLOOD RAGE | +50% Attack while damaged. |
 | PLUNDER | Draw 1 card when it destroys a creature. |
@@ -67,7 +67,7 @@ sentence follows ("It cannot use its Floop ability next turn."). "creature in op
 | BOMBING RUN | When it attacks a creature, deal 2 Damage to the opposing Hero. |
 | MOUNTED (rider) | When destroyed, the rider fights on with a third of its Attack and Defense. |
 | MOUNTED (beast) | When destroyed, the beast fights on with half its Attack and Defense, but cannot Floop. |
-| POISON N | Poisoned creatures take this much Damage each turn. It then drops by 1. |
+| POISON N | Poisoned creatures take this much Damage each turn, and then the Poison drops by 1. |
 
 ## Gear and mounts
 
@@ -100,64 +100,92 @@ All three name the place and the target first, state what is always true as a pl
 
 ## Flavor text
 
-Rules text gives orders. Flavor text is one quick joke or picture about the card. It appears only in the box beside an
-enlarged card, never on the card. Every new card has one ✔.
+Rules text gives orders. Flavor text shows the world: who this is, what they would say, what it is like to stand near them.
+It appears only in the box beside an enlarged card, never on the card. Every new card has one ✔.
+
+**Most lines are not jokes.** About one card in four is funny. The rest are sincere: a person, a place, a threat, a fact.
+The funny ones work because the others are not.
 
 **The one test:** a player who has never seen the game reads it once, at normal speed, and gets it. If you have to
 explain it, throw it away and write another. Do not repair it.
 
+### Choose the tone first
+
+| Tone | Share | What it does | Example |
+|---|---|---|---|
+| **Fact** | a third or more | One true thing about this person, animal or place | **Brachiosaur Fortress** Forty soldiers live on its back, and some of them were born there. |
+| **Mood** | a fifth | Threat, awe or wonder. You see it or hear it coming | **Airship Gunner** From the ground it looks like a cloud, until the first shot. |
+| **Voice** | a sixth | They speak, in character, in the middle of something | **Tide Captain** "Leave your ship and swim home. I will not offer twice." |
+| **Joke** | a quarter | One easy joke that belongs to this card | **Stampede** "Who left the gate open?" - stable boy, running |
+
+- **Leaders and the biggest creatures** nearly always get mood or voice. They should impress. A joke makes them small.
+- **Jokes go to small, everyday cards**: the cook, the squire, the tax office.
+- No more than half the cards of any nation are jokes.
+- Nations differ in what they care about:
+
+| Nation | Talks about | Sounds |
+|---|---|---|
+| Iron Dominion | the wall, duty, the people behind it | steady, loyal |
+| Emerald Collective | the forest, patience, being unseen | quiet, watchful |
+| Ivory Sultanate | roads, water, trade | generous and shrewd |
+| Pale Covenant | graves, candles, coming back | calm, a little chilling |
+| Frostfang Clans | winter, scars, songs | proud, warm at home |
+| Sapphire Armada | ships, harbors, other people's things | bold, polite about it |
+| Jade Dynasty | practice, manners, patience | precise, modest |
+| Skybound Order | wind, height, trust in the animal | brave, a little reckless |
+| Mercenaries | pay, old wars, the road | tired, honest |
+
 ### How to write one
 
-1. Look at the name and what the card does. Write down the plain fact: "Destroys the Building across. It is a triceratops."
-2. Ask what somebody standing there would see, say or shout: "The gate was locked. The triceratops used the wall."
-3. Put the funny thing in the words themselves, and at the end. The reader must not have to work out a missing step.
-4. Read it aloud. If you stumble, or it sounds like a book, use shorter words.
+1. Look at the name, the picture and what the card does. Choose the tone.
+2. Write down one thing that is true about them: "She heals people. She works with herbs. Some herbs are poison."
+3. Say it as one natural sentence: "The leaves that heal grow right beside the ones that kill, so she never hurries."
+4. Read it aloud. It should sound like something a person would say. If you stumble, start again.
 
 ### Rules
 
-- **Short.** Aim for 5 to 14 words. 18 at most, not counting who says it ✔. One short line is often the best one.
-- **Everyday words.** Bed, soup, door, boots. If a job or an object needs explaining (quartermaster, ledger), leave it out,
-  unless it is the card's own name.
-- **Say what happened.** If the bridge fell down, the line says that it fell down.
-- **About this card.** It should match what the card does or what is in the picture. Swap the name: if the line still
-  works, it is too general.
-- **One joke.** No second fact, no list of details, no number that does not matter. "Nineteen swords" is fine because the
-  number is the joke.
-- **No line twice**, and no joke twice: check the other cards ✔ (only identical lines).
-- **Mix the shapes.** Not every card in a set may be two flat sentences.
-
-| Shape | Example |
-|---|---|
-| Somebody says or shouts it | **Smoke Flier** "Did we hit her?" - forty archers, shooting at smoke |
-| A warning or advice to the reader | **Blade Dancer** The dance is beautiful. Do not sit in the front row. |
-| One plain line | **Hired Blade** He charges by the stab. |
-| Something happens, then goes wrong | **Fern Stalker** The patrol sat down on a mossy log. The log stood up. |
-
-Nations differ in what they joke about, not in how hard they are to read: Iron about walls and orders, Emerald about
-hiding, Ivory about money, Pale about being dead, Frostfang about boasting and mead, Sapphire about stealing and the sea,
-Jade about manners and practice, Skybound about falling, mercenaries about pay.
+- **One flowing sentence is the normal shape.** Join the two halves with *and, but, so, until, when, because*. Two short flat
+  sentences ("It did this. It did that.") sound like a punchline even when there is none, and a page of them sounds like a
+  machine. Keep that shape for the few lines that need the pause.
+- **Short.** Aim for 8 to 16 words. 18 at most, not counting who says it ✔.
+- **Everyday words**, but a few that belong to the world are welcome: reef, banner, howdah, caravan.
+- **Something you can picture.** A door, a scar, a campfire. Not honor, destiny or glory.
+- **About this card.** Swap the name: if the line still works on another card, it is too general.
+- **A quote is said to somebody, in the moment.** "Wait until they reach the ditch." Nobody describes themselves.
+  Sign it with ` - Name`. Add where or to whom only when it helps.
+- **Numbers only when they matter.** Not every line needs "eleven years".
+- **No line twice** ✔, and no idea twice: check the other cards.
 
 ### Do not write
 
 | Mistake | Example | Better |
 |---|---|---|
-| **A missing step**: the reader has to guess what happened | Cut the Bridge: It had stood for two hundred years and had been inspected that morning. | The enemy army is still on the other side, looking for a boat. |
-| **Needs knowledge**: only works if you know the job or the custom | Double Rations: The cook calls it a reward. The quartermaster calls it Thursday's food. | Nothing wakes up a tired army like a second breakfast. |
-| **A hint instead of a joke** | Colosseum: The front rows are cheaper. The reason is printed on the back of the ticket. | The front row is cheap for a reason. |
-| **A riddle about paperwork, dates or prices** | Hired Blade: He charges extra for Tuesdays. Nobody has asked what happened on a Tuesday. | He charges by the stab. |
-| **Sounds wise, means nothing** | War Tyrannosaur: You do not steer it. You point it. | It goes wherever you want, as long as it wants to go there too. |
-| **Too many details** | Falconer's Eye: The falcon it came from died years ago. The eye still turns to follow mice. | It used to belong to a falcon. It still gets excited about mice. |
+| **A joke because there is no other idea** | Woolly Rhino Guard: The village had a gate until the rhino leaned on it. Now the rhino is the gate. | In winter the whole village sleeps against its side to keep warm. |
+| **Setup, full stop, punchline, on every card** | Glaive Rider: First she cuts your spear in half. Then you get one chance to run. | Her first cut breaks the spear, and her second is for the man holding it. |
+| **A missing step**: the reader has to guess what happened | Cut the Bridge: It had stood for two hundred years and had been inspected that morning. | The last rider crossed at dawn, and they cut the ropes behind her. |
+| **Needs knowledge** of a job or a custom | Double Rations: The cook calls it a reward. The quartermaster calls it Thursday's food. | Everyone eats twice tonight, because tomorrow they march. |
+| **Sounds wise, means nothing** | War Tyrannosaur: You do not steer it. You point it. | "You can ride it, but do not think that it belongs to you." |
+| **Too many details** | Falconer's Eye: The falcon it came from died years ago. The eye still turns to follow mice. | Hold it up to the sun and you can see a rider three valleys away. |
+| **A plain card with no picture** | "He is a brave and loyal soldier." | When the wall broke, he stood in the gap until morning. |
 
-Also no puns, no modern things, no "legend says".
+Also no puns, no modern things, no "legend says", and no talking about the game itself.
 
-What other games taught us:
+### What other games taught us
 
-- Lines work when somebody speaks, as in [Magic's favorites](https://magic.wizards.com/en/articles/archive/uncharted-realms/top-20-flavor-text-2013-08-06):
-  Sizzle, "Of course you should fight fire with fire. You should fight everything with fire."
-- [Start from the name or the picture, one idea in few words](https://magic.wizards.com/en/news/making-magic/write-stuff-2002-03-18),
-  and write from what that side believes.
-- [Puns, forced jokes and vague lines end up on players' least-liked lists](https://magic.wizards.com/en/news/making-magic/add-text-flavor-2002-03-25).
-- [Hearthstone](https://hearthstone.wiki.gg/wiki/Flavor_text) is nearly always a joke, and an easy one. We do the same, but stay inside our world.
+- **Magic** mixes tones. In its [lists of favorites](https://magic.wizards.com/en/articles/archive/uncharted-realms/top-20-flavor-text-2013-08-06)
+  about half are funny, and the others threaten ("Your laws, like your bones, were made to be broken.") or state a fact
+  of the world. Its head designer calls humor [just one option for tone](https://magic.wizards.com/en/news/making-magic/add-text-flavor-2002-03-25),
+  and says that jokes please players who quote cards and disturb players who want the world to feel real.
+- **Magic** also asks for [a big idea in few words, with rhythm](https://magic.wizards.com/en/news/making-magic/write-stuff-2002-03-18),
+  and gives every people its own character.
+- **Legends of Runeterra** lets its [characters speak](https://wiki.leagueoflegends.com/en-us/LoR:Garen), briefly and in earnest:
+  "We fight for those who cannot."
+- **Slay the Spire** says what an item feels like: [Anchor](https://slaythespire.wiki.gg/wiki/Anchor), "Holding this miniature
+  trinket, you feel heavier and more stable." The rules stay in a separate, plain line.
+- **Hearthstone** is [almost always comical and speaks to the player](https://hearthstone.wiki.gg/wiki/Flavor_text). That is its own style
+  and not ours, but we borrow the ease of its sentences:
+  [Chillwind Yeti](https://hearthstone.wiki.gg/wiki/Chillwind_Yeti) "always dreamed of coming down from the mountains and opening a
+  noodle shop, but he never got the nerve." One sentence, one person, one wish.
 
 ## Names
 
@@ -169,8 +197,12 @@ What other games taught us:
 ## Pages and buttons
 
 - A title says what to do: "Choose a mount", "Who rides the War Triceratops?"
-- A button is one to three words and starts with a verb: Take none, March out, Rest.
-- An explanation says what happens, then what it costs. One or two sentences.
+- A button is one to three words and says what the click does: Skip, Travel, Rest.
+- An explanation says what happens, then what it costs. One or two sentences, written the way you would say it to a friend
+  at the table. [Slay the Spire's events](https://slaythespire.wiki.gg/wiki/Big_Fish) do this well: a one-word choice, then
+  the plain result.
+- Pages are calm and clear. The world and the humor live in the flavor text, not on buttons.
+- Say who did what: "Defeated by the Frostfang Clans", not "Fell to the Frostfang Clans".
 
 ## Before and after
 
@@ -187,6 +219,7 @@ What other games taught us:
 4. Does another card already say this? Then use the same sentence.
 5. Can a word go without changing the meaning? Then it goes.
 6. Read it aloud next to an original card. Does it sound like the same game?
+7. For a set of cards: count the jokes. About one in four.
 
 The original cards have a few slips of their own (a missing period, "the opposing lane" beside "opposing
 lane"). They are left as they are for now.

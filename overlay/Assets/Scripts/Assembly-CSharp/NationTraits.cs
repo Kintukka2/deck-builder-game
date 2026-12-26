@@ -36,7 +36,7 @@ public static class NationTraits
 	{
 		{ Faction.Plains, new Trait("Shield Wall", "+2 Attack and takes 1 less Damage for each adjacent Iron creature.") },
 		{ Faction.Emerald, new Trait("Ambush", "Deals 33% more Damage on its first attack.") },
-		{ Faction.Sand, new Trait("Caravan", "Gain 1 extra Magic Point each turn while you have 2 Ivory creatures.") },
+		{ Faction.Sand, new Trait("Caravan", "Gain 1 extra Magic Point each turn while you have at least 2 Ivory creatures.") },
 		{ Faction.Swamp, new Trait("Undying", "Your first Pale creature destroyed each battle survives with 1 Defense.") },
 		{ Faction.Frostfang, new Trait("Blood Rage", "+50% Attack while damaged.") },
 		{ Faction.Sapphire, new Trait("Plunder", "Draw 1 card when it destroys a creature.") },

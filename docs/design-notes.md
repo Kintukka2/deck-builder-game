@@ -309,11 +309,11 @@ Floop costs before Discipline, which takes 1 off.
 
 | Card | Cost | Attack/Defense | Floop |
 |---|---|---|---|
-| Fern Stalker | 1 | 4/4 | (1) The next attack of this creature counts as its first. (`AmbushAgain`) |
+| Fern Stalker | 1 | 4/4 | (1) Ambush works again on this creature's next attack. (`AmbushAgain`) |
 | Herb Gatherer | 1 | 2/6 | (1) Heal adjacent creatures 2 points. |
 | Snare Setter | 2 | 6/11 | (2) Creature in opposing lane loses 3 Attack. |
 | Vine Assassin | 4 | 14/19 | (3) Destroy any opposing creature with 8 or less Defense. (`Assassinate`) |
-| Mother of the Wood, mounted | 5 | 15/28 | (3) The next attack of each of your Emerald creatures counts as its first. (`AmbushAll`) |
+| Mother of the Wood, mounted | 5 | 15/28 | (3) Ambush works again on the next attack of all your Emerald creatures. (`AmbushAll`) |
 
 #### Frostfang Clans, five more
 
@@ -331,7 +331,7 @@ Floop costs before Discipline, which takes 1 off.
 |---|---|---|---|
 | Deck Swabber | 1 | 3/5 | (2) Discard a random card from your hand, then draw 2 cards. (`Barter`) |
 | Harbor Lookout | 1 | 4/5 | (1) Deal 2 Damage to creature in opposing lane. |
-| Boarding Officer | 3 | 9/17 | (2) Creature in opposing lane loses 3 Attack. This creature gains as much. (`StealATK`) |
+| Boarding Officer | 3 | 9/17 | (2) Creature in opposing lane loses 3 Attack. This creature gains the same amount. (`StealATK`) |
 | Press Gang Captain | 4 | 12/22 | (3) Opponent discards a random card. Draw 1 card. (`RaidHand`) |
 | Leviathan Rider, mounted | 5 | 18/26 | (4) Deal 2 Damage to creature in opposing lane for each card in your hand. |
 
@@ -395,13 +395,13 @@ treat 3 as uncommon and 4 as rare. Pictures and models are borrowed.
 | Iron Dominion | Gatehouse | 2 | Creature in this lane counts twice for Shield Wall. |  |
 | Iron Dominion | Siege Workshop | 3 | Deal 3 Damage to creature in opposing lane at the start of your turn. |  |
 | Iron Dominion | The Great Keep | 4 | All your creatures gain +5 Defense. |  |
-| Emerald Collective | Hunter's Blind | 2 | Each attack of creature in this lane counts as its first. |  |
+| Emerald Collective | Hunter's Blind | 2 | Ambush works on every attack of creature in this lane. |  |
 | Emerald Collective | Poison Garden | 3 | Creature in opposing lane gets POISON 3 at the start of your turn. |  |
 | Ivory Sultanate | Caravanserai | 2 | Your Caravan gives 1 more Magic Point each turn. |  |
 | Ivory Sultanate | Grand Bazaar | 3 | Draw 1 card at the start of your turn. |  |
 | Pale Covenant | Tidy Graveyard | 1 | Creature in this lane gains +1 Defense for each creature in your Discard Pile. |  |
-| Pale Covenant | Open Crypt | 2 | When your creature in this lane is destroyed, another random one returns from your Discard Pile to your hand. |  |
-| Pale Covenant | Royal Tomb | 4 | If this lane is empty, put a random creature from your Discard Pile into it with 1 Defense each turn. |  |
+| Pale Covenant | Open Crypt | 2 | When your creature in this lane is destroyed, return another random one from your Discard Pile to your hand. |  |
+| Pale Covenant | Royal Tomb | 4 | Each turn, if this lane is empty, put a random creature from your Discard Pile into it with 1 Defense. |  |
 | Frostfang Clans | Fighting Pit | 1 | When you play a creature in this lane, deal 2 Damage to it. It gains +3 Attack. |  |
 | Frostfang Clans | Mead Hall | 2 | Creature in this lane takes 3 less Damage while damaged. |  |
 | Sapphire Armada | Fish Market | 1 | When your creature in this lane destroys a creature, gain 2 Magic Points next turn. |  |
