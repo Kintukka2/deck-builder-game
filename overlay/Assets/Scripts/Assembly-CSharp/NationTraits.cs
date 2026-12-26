@@ -187,8 +187,8 @@ public static class NationTraits
 		return attack + wall + ambush + rage + strong + rally;
 	}
 
-	// Iron neighbors of an Iron creature.
-	private static int WallAllies(CreatureScript creature)
+	// Iron neighbors of an Iron creature. After a Banner Knight's Floop each counts twice.
+	public static int WallAllies(CreatureScript creature)
 	{
 		int allies = 0;
 		if (Is(creature, Faction.Plains) && creature.CurrentLane != null)
@@ -201,7 +201,7 @@ public static class NationTraits
 				}
 			}
 		}
-		return allies;
+		return creature.GameInstance.DoubleWall[(int)creature.Owner] ? allies * 2 : allies;
 	}
 
 	// Ankylosaur, then Shield Wall.
@@ -287,6 +287,7 @@ public static class NationTraits
 			gain.Key.ATKMod -= gain.Value;
 		}
 		borrowed.Clear();
+		Formation.StartTurn(game, player);
 		if (!Off.Contains(Faction.Sand) && game.CreatureFactionCount(player, Faction.Sand) >= CARAVAN_SIZE)
 		{
 			game.AddMagicPoints(player, CARAVAN_MAGIC, false);

@@ -186,6 +186,45 @@ found this way. The card box is opened to 500, the port's own maximum, so chests
 | An upgrade fixed to one card for the rest of the run | [Wildfrost's charms](https://wildfrostwiki.com/Charms) |
 | Mounts and riders as separate cards | [Magic's Saddle](https://mtg.wiki/page/Saddle) |
 
+## Replacing the original cards, nation by nation
+
+One nation at a time, our own set takes the place of the original creatures everywhere: enemy decks, quests, chests,
+recipes, Expeditions and the player's collection. Iron Dominion is done, the other seven are not.
+
+How it works (`CardSwap.cs`): the old rows stay in `db_Creatures.json` because older patches need them, but
+`CardDataManager` does not load them and answers with the new card when an old name is asked for. So no deck, chest or
+save has to be rewritten. For the next nation: add its cards in a new patch script and its list to `CardSwap`.
+
+- An old card becomes a new one of the same cost, gold stays gold. Holiday cards become gold cards. The three Obsidian
+  cards (cost 0) become gold cards of cost 5.
+- If a saved deck ends up with more than four copies of a card, the extra ones become other new cards of similar cost.
+- Before the first save with old cards is converted it is copied to `game.before-new-cards.json`, next to `game.json`.
+- Two recipes for the same new card: only the first is kept.
+
+### Iron Dominion (`patches/019-iron.sh`)
+
+| Card | Cost | Attack/Defense | Floop | Replaces |
+|---|---|---|---|---|
+| Shield Squire | 1 | 2/7 | (2) neighbors +2 Defense | Angel Eye, Cool Dog |
+| Wall Crossbowman | 1 | 4/4 | (1) 2 damage across | Grape Slimey, Manowar Elf |
+| Quartermaster | 1 | 1/6 | (1) 2 magic next turn | Poultrygeist |
+| Iron Pikeman | 2 | 4/13 | (2) its next attacker takes 4 (`BraceSelf`) | Axey |
+| Field Surgeon | 2 | 3/12 | (2) heals neighbors 4 | Ancient Scholar |
+| Wall Captain | 2 | 5/11 | (2) +3 Defense per Iron neighbor (`DEFPerAdjacentAlly`) | Dragon Claw |
+| Triceratops Breacher, mounted | 3 | 10/17 | (2) destroys the building across | Cow Ghost, Wizard Elf |
+| Drill Sergeant | 3 | 7/19 | (3) uses a neighbor's Floop | Ghost, Punk Cat |
+| Banner Knight, mounted | 4 | 13/20 | (3) doubles Shield Wall (`DoubleShieldWall`) | Elf Marauder, Struzan Jinn |
+| Royal Guard, mounted | 4 | 10/25 | (2) takes its neighbors' hits (`GuardAdjacent`) | Dragon Foot, Ghost Hag |
+| Tyrannosaur Knight, mounted | 5 | 20/24 | (4) 5 damage across and beside | Elf Chief |
+| Marshal of the Wall | 5 | 12/34 | (4) all Iron +1/+1 per Iron creature (`BonusPerAlly`) | Diamond Dan, Embarrassing Bard, Knight of Obesity |
+
+Gold cards have half as much Attack and Defense again. Pikeman, Royal Guard and Banner Knight take a stance that lasts
+until their owner's next turn starts, so it covers the opponent's next battle; the rules are in `Formation.cs`, and
+`BoardForecast` plays by them too. A pike also hurts an attacker that is blocked or misses.
+
+First balance reading, 40 games per pairing at 25 health: Iron wins 39%, the lowest of the eight (Skybound 40%).
+Neither the Marshal nor the Banner Knight is too strong there. Not tuned: balance is parked.
+
 ## Battle rules (from Card Wars, to adapt)
 
 - 4 lanes per side; lane i faces enemy lane 3-i. One creature slot and one building slot per lane.

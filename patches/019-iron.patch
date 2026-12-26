@@ -1,0 +1,142 @@
+diff --git a/Assets/Scripts/Assembly-CSharp/CWBattleSequenceController.cs b/Assets/Scripts/Assembly-CSharp/CWBattleSequenceController.cs
+--- a/Assets/Scripts/Assembly-CSharp/CWBattleSequenceController.cs
++++ b/Assets/Scripts/Assembly-CSharp/CWBattleSequenceController.cs
+@@ -619,6 +619,12 @@ public class CWBattleSequenceController : MonoBehaviour
+ 				tw.SendMessage("OnClick", SendMessageOptions.DontRequireReceiver);
+ 				yield return new WaitForSeconds(0.2f);
+ 			}
++			// An attack that misses or is blocked never reaches CreatureBattleScript.DealDamage, but it still runs into a pike.
++			if ((phaseMgr.Phase == BattlePhase.P1Battle) == (result == "Miss") && Formation.Brace(ActiveScript, ActiveScript.Enemy) && ActiveScript.Health <= 0)
++			{
++				CreatureBattleScript body = currentCreature.GetComponent<CreatureBattleScript>();
++				body.StartCoroutine(body.DieAttacking());
++			}
+ 		}
+ 		yield return new WaitForSeconds(0.5f);
+ 		if (GameInstance.GetHealth(!player) == 0)
+diff --git a/Assets/Scripts/Assembly-CSharp/CardDataManager.cs b/Assets/Scripts/Assembly-CSharp/CardDataManager.cs
+--- a/Assets/Scripts/Assembly-CSharp/CardDataManager.cs
++++ b/Assets/Scripts/Assembly-CSharp/CardDataManager.cs
+@@ -89,6 +89,10 @@ public class CardDataManager : ILoadable
+ 		Dictionary<string, object>[] array = data4;
+ 		foreach (Dictionary<string, object> dict in array)
+ 		{
++			if (CardSwap.IsReplaced(TFUtils.LoadString(dict, "ID")))
++			{
++				continue;
++			}
+ 			CreatureCard CurrentCard = new CreatureCard();
+ 			FillCardData(dict, CurrentCard);
+ 			CurrentCard.Mount = (Mount)Enum.Parse(typeof(Mount), TFUtils.LoadString(dict, "Mount", "None"));
+@@ -199,6 +203,7 @@ public class CardDataManager : ILoadable
+ 
+ 	public CardForm GetCard(string id, bool backwards_compatibility = true)
+ 	{
++		id = CardSwap.Current(id);
+ 		CardForm value;
+ 		if (Cards.TryGetValue(id, out value))
+ 		{
+diff --git a/Assets/Scripts/Assembly-CSharp/CreatureBattleScript.cs b/Assets/Scripts/Assembly-CSharp/CreatureBattleScript.cs
+--- a/Assets/Scripts/Assembly-CSharp/CreatureBattleScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/CreatureBattleScript.cs
+@@ -72,7 +72,8 @@ public class CreatureBattleScript : MonoBehaviour
+ 		int index = lane.OpponentLane.Index;
+ 		if (GameInstance.LaneHasCreature(!Player, index) && !GameInstance.GetCreature(!Player, index).Helpless)
+ 		{
+-			CreatureScript creature2 = GameInstance.GetCreature(!Player, index);
++			CreatureScript faced = GameInstance.GetCreature(!Player, index);
++			CreatureScript creature2 = Formation.Defender(faced);      // a Royal Guard takes the hit for its neighbors
+ 			int aTK = NationTraits.AttackDamage(creature, creature2);
+ 			CWBattleSequenceController instance = CWBattleSequenceController.GetInstance();
+ 			BattlePhaseManager instance2 = BattlePhaseManager.GetInstance();
+@@ -84,6 +85,15 @@ public class CreatureBattleScript : MonoBehaviour
+ 			creature2.TakeDamage(creature, aTK);
+ 			DamageScripts[(int)(!Player)].UpdateLabel(creature2.DamageLastTurn);
+ 			NationTraits.AfterFight(GameInstance, creature, creature2);
++			if (creature2 != faced && creature2.Health <= 0)
++			{
++				CreatureBattleScript body = CreatureManagerScript.GetInstance().Instances[(int)(!Player), creature2.CurrentLane.Index, 0].GetComponent<CreatureBattleScript>();
++				body.StartCoroutine(body.DieAttacking());
++			}
++			if (!Gears.Counterattack(creature))
++			{
++				Formation.Brace(creature, faced);
++			}
+ 			if (creature.Health <= 0)
+ 			{
+ 				StartCoroutine(DieAttacking());
+diff --git a/Assets/Scripts/Assembly-CSharp/CreatureScript.cs b/Assets/Scripts/Assembly-CSharp/CreatureScript.cs
+--- a/Assets/Scripts/Assembly-CSharp/CreatureScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/CreatureScript.cs
+@@ -42,6 +42,11 @@ public class CreatureScript : CardScript
+ 
+ 	public int Poison { get; set; }
+ 
++	// Both last until its owner's next turn starts. See Formation.
++	public int Braced { get; set; }
++
++	public bool Guarding { get; set; }
++
+ 	public int BaseATK
+ 	{
+ 		get { return Mounts.BaseATK(this); }
+diff --git a/Assets/Scripts/Assembly-CSharp/FusionManager.cs b/Assets/Scripts/Assembly-CSharp/FusionManager.cs
+--- a/Assets/Scripts/Assembly-CSharp/FusionManager.cs
++++ b/Assets/Scripts/Assembly-CSharp/FusionManager.cs
+@@ -55,7 +55,8 @@ public class FusionManager : ILoadable
+ 				if (keyName != null && keyName.Length > 0)
+ 				{
+ 					CardForm key = CardDataManager.Instance.GetCard(keyName);
+-					if (key != null)
++					// Two old cards can have become the same new one. The first recipe counts, and none may ask for the card it makes.
++					if (key != null && !recipes.ContainsKey(key) && !newRecipe.ingredients.Exists(part => part.Form == key))
+ 					{
+ 						recipes.Add(key, newRecipe);
+ 					}
+diff --git a/Assets/Scripts/Assembly-CSharp/Game.cs b/Assets/Scripts/Assembly-CSharp/Game.cs
+--- a/Assets/Scripts/Assembly-CSharp/Game.cs
++++ b/Assets/Scripts/Assembly-CSharp/Game.cs
+@@ -342,8 +342,9 @@ public class Game
+ 	{
+ 		string text = gameFile;
+ 		TFUtils.DebugLog("Gamefile location: " + text, "saveload");
+-		string contents = TFUtils.ReadFile(text);
+-		return GameCrypto.Decrypt(contents);
++		string contents = GameCrypto.Decrypt(TFUtils.ReadFile(text));
++		CardSwap.KeepOldSave(SavePath(text), contents);
++		return contents;
+ 	}
+ 
+ 	public bool GameExists(Player p)
+diff --git a/Assets/Scripts/Assembly-CSharp/GameState.cs b/Assets/Scripts/Assembly-CSharp/GameState.cs
+--- a/Assets/Scripts/Assembly-CSharp/GameState.cs
++++ b/Assets/Scripts/Assembly-CSharp/GameState.cs
+@@ -93,6 +93,9 @@ public class GameState
+ 	// Undying has saved a creature of this side in this battle.
+ 	public bool[] UndyingUsed = new bool[2];
+ 
++	// A Banner Knight has doubled the Shield Wall of this side until its next turn starts.
++	public bool[] DoubleWall = new bool[2];
++
+ 	private LandscapeType[] OverrideLandscapes = new LandscapeType[2]
+ 	{
+ 		LandscapeType.None,
+@@ -454,6 +457,7 @@ public class GameState
+ 			CanFloop[i] = true;
+ 			Attacked[i] = false;
+ 			UndyingUsed[i] = false;
++			DoubleWall[i] = false;
+ 			DiscardPiles[i].Clear();
+ 			OverrideLandscapes[i] = LandscapeType.None;
+ 			Discounts[i].Clear();
+diff --git a/Assets/Scripts/Assembly-CSharp/PlayerDeckManager.cs b/Assets/Scripts/Assembly-CSharp/PlayerDeckManager.cs
+--- a/Assets/Scripts/Assembly-CSharp/PlayerDeckManager.cs
++++ b/Assets/Scripts/Assembly-CSharp/PlayerDeckManager.cs
+@@ -610,6 +610,7 @@ public class PlayerDeckManager
+ 			{
+ 			}
+ 		}
++		CardSwap.Settle(Decks);
+ 	}
+ 
+ 	public void UpdateMPDeck(SuccessCallback callback)

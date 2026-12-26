@@ -94,6 +94,8 @@ public static class NationCheck
 		bad += CheckMounts(report);
 		bad += CheckSteeds(report);
 		bad += CheckForecast(report);
+		bad += CheckIron(report);
+		bad += CheckSwap(report);
 		bad += CheckGear(report);
 		bad += CheckExpedition(report);
 		if ((int)Faction.Universal != (int)LandscapeType.None)
@@ -302,6 +304,140 @@ public static class NationCheck
 		return bad;
 	}
 
+	private static CreatureScript Play(string id, PlayerType side, int lane)
+	{
+		GameState game = GameState.Instance;
+		var c = (CreatureScript)CardDataManager.Instance.GetCard("Creature_NC3_" + id, false).InstanceScript();
+		c.Data = new CardItem(CardDataManager.Instance.GetCard("Creature_NC3_" + id, false));
+		c.Owner = side; c.GameInstance = game; c.CurrentLane = game.GetLane(side, lane);
+		return (CreatureScript)(c.CurrentLane.Scripts[0] = c);
+	}
+
+	// The Iron Dominion's five new effects: what they do, when they end, and that the AI wants them when they help.
+	private static int CheckIron(StringBuilder report)
+	{
+		int bad = 0;
+		Action<string, bool> check = (what, ok) => { report.AppendLine((ok ? "OK " : "WRONG ") + what); if (!ok) bad++; };
+		GameState game = GameState.Instance;
+		PlayerType ai = PlayerType.Opponent, me = PlayerType.User;
+		Action clear = () =>
+		{
+			for (int i = 0; i < 4; i++) { game.GetLane(ai, i).Scripts[0] = null; game.GetLane(me, i).Scripts[0] = null; }
+			game.DoubleWall[0] = game.DoubleWall[1] = false;
+			game.SetHealth(25, 25);
+		};
+		Action<string, CreatureScript> wanted = (what, c) =>
+		{
+			int now = BoardForecast.Score(game, c.Owner), then = c.EvaluateAbility();
+			check("AI wants " + what + " (" + now + " -> " + then + ")", c.CanFloop() && then > now);
+			check("... and only asking changed nothing", BoardForecast.Score(game, c.Owner) == now && c.Braced == 0 && !c.Guarding && !game.DoubleWall[(int)c.Owner]);
+		};
+
+		clear();
+		CreatureScript pike = Play("IronPikeman", ai, 1), foe = Put(me, 2, Faction.Universal, 6, 4);
+		pike.ATKMod = -pike.BaseATK;
+		wanted("Iron Pikeman to brace", pike);
+		check("No pike before the Floop", !Formation.Brace(foe, pike));
+		pike.DoResult(pike);
+		check("Pike deals 4 to its attacker", Formation.Brace(foe, pike) && foe.Damage == 4 && !pike.CanFloop());
+		NationTraits.StartTurn(game, me);
+		check("Still braced in the opponent's turn", pike.Braced == 4);
+		NationTraits.StartTurn(game, ai);
+		check("Not braced after its own next turn starts", pike.Braced == 0);
+
+		clear();
+		CreatureScript guard = Play("RoyalGuard", ai, 1), weak = Put(ai, 0, Faction.Universal, 9, 3);
+		check("A Royal Guard alone has nobody to guard", !Play("RoyalGuard", me, 0).CanFloop());
+		clear();
+		guard = Play("RoyalGuard", ai, 1); weak = Put(ai, 0, Faction.Universal, 9, 3);
+		CreatureScript far = Put(ai, 3, Faction.Universal, 1, 3);
+		Put(me, 3, Faction.Universal, 6, 60);
+		wanted("Royal Guard to guard", guard);
+		check("Nobody stands in before the Floop", Formation.Defender(weak) == weak);
+		guard.DoResult(guard);
+		check("The guard takes hits for its neighbor only", Formation.Defender(weak) == guard && Formation.Defender(guard) == guard && Formation.Defender(far) == far && Formation.Defender(null) == null);
+		CreatureScript second = Play("RoyalGuard", ai, 2);
+		second.Guarding = true;
+		check("Two guards don't pass hits between them", Formation.Defender(guard) == guard && Formation.Defender(second) == second && Formation.Defender(far) == second);
+		NationTraits.StartTurn(game, ai);
+		check("Off guard after its own next turn starts", Formation.Defender(weak) == weak);
+
+		clear();
+		CreatureScript banner = Play("BannerKnight", ai, 1), left = Put(ai, 0, Faction.Plains, 5, 30), enemy = Put(me, 3, Faction.Universal, 9, 60);
+		Put(me, 2, Faction.Universal, 9, 60);
+		wanted("Banner Knight to double the wall", banner);
+		banner.DoResult(left);
+		int expected = BoardForecast.Hit(enemy, left);
+		left.TakeDamage(enemy, NationTraits.AttackDamage(enemy, left));
+		check("A doubled wall of one neighbor takes 2 less: " + left.DamageLastTurn, left.DamageLastTurn == 7 && expected == 7);
+		expected = BoardForecast.Hit(left, enemy);
+		check("... and attacks for 4 more: " + expected, NationTraits.AttackDamage(left, enemy) == 9 && expected == 9);
+		check("The other side's wall is not doubled", !game.DoubleWall[(int)me]);
+		NationTraits.StartTurn(game, me);
+		check("Doubled in the opponent's turn too", game.DoubleWall[(int)ai]);
+		NationTraits.StartTurn(game, ai);
+		check("Normal again after its own next turn starts", NationTraits.AttackDamage(left, enemy) == 7);
+
+		clear();
+		CreatureScript captain = Play("WallCaptain", ai, 1);
+		check("Wall Captain needs an Iron neighbor", !captain.CanFloop());
+		Put(ai, 0, Faction.Plains, 1, 5);
+		Put(ai, 2, Faction.Corn, 1, 5);
+		wanted("Wall Captain's Defense", captain);
+		captain.DoResult(captain);
+		check("Only the Iron neighbor counts: " + captain.DEF, captain.DEF == 14);
+
+		clear();
+		CreatureScript marshal = Play("MarshaloftheWall", ai, 1), soldier = Put(ai, 3, Faction.Plains, 1, 5);
+		wanted("the Marshal's order", marshal);
+		Put(ai, 0, Faction.Corn, 1, 5);
+		CWFloopActionManager effects = new GameObject("effects").AddComponent<CWFloopActionManager>();
+		typeof(CWFloopActionManager).GetField("g_floopManager", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).SetValue(null, effects);
+		CWFloopActionManager.Instant = true;
+		marshal.Floop();
+		CWFloopActionManager.Instant = false;
+		UnityEngine.Object.DestroyImmediate(effects.gameObject);
+		check("The Marshal and one Iron creature gain +2/+2, others nothing: " + marshal.ATK + "/" + marshal.DEF + ", " + soldier.ATK + "/" + soldier.DEF,
+			marshal.ATK == 14 && marshal.DEF == 36 && soldier.ATK == 3 && soldier.DEF == 7 && game.GetCreature((int)ai, 0).ATK == 1);
+		clear();
+		return bad;
+	}
+
+	// The original Iron creatures are gone and everything that named them now finds a new card.
+	private static int CheckSwap(StringBuilder report)
+	{
+		int bad = 0, replaced = 0;
+		Action<string, bool> check = (what, ok) => { report.AppendLine((ok ? "OK " : "WRONG ") + what); if (!ok) bad++; };
+		List<CardForm> listed = CardDataManager.Instance.GetCards(CardType.Creature);
+		string strays = string.Join(", ", listed.Where(c => c.Faction == Faction.Plains && !c.ID.Contains("_NC3_")).Select(c => c.ID).ToArray());
+		check("only our own Iron creatures are left" + (strays.Length > 0 ? ": " + strays : string.Empty), strays.Length == 0 && listed.Count(c => c.Faction == Faction.Plains) == 24);
+		foreach (Dictionary<string, object> row in SQUtils.ReadJSONData("db_Creatures.json"))
+		{
+			string id = (string)row["ID"];
+			if (!CardSwap.IsReplaced(id)) continue;
+			replaced++;
+			CardForm now = CardDataManager.Instance.GetCard(id, false);
+			int cost = int.Parse(row["Cost"].ToString());
+			if (now == null || !now.ID.Contains("_NC3_") || (cost > 0 && now.Cost != cost) || (now.Quality == Quality.Standard && (string)row["Quality"] != "Standard")) check(id + " becomes " + (now == null ? "nothing" : now.ID), false);
+		}
+		check("49 original cards replaced: " + replaced, replaced == 49);
+
+		var recipes = FusionManager.Instance.Load();
+		while (recipes.MoveNext()) { }
+		check(FusionManager.Instance.recipes.Count + " recipes, none asks for its own card", FusionManager.Instance.recipes.Count > 50 && FusionManager.Instance.recipes.All(r => r.Value.ingredients.All(part => part.Form != r.Key)));
+
+		var parameters = ParametersManager.Instance.Load();
+		while (parameters.MoveNext()) { }
+		var deck = new Deck();
+		foreach (string old in new[] { "AngelEye", "CoolDog", "GrapeSlimey", "ManowarElf" })
+			for (int i = 0; i < 4; i++) deck.AddCard(new CardItem(CardDataManager.Instance.GetCard("Creature_" + old)));
+		int before = deck.CardCount();
+		check("two old cards in one can be too many copies", deck.ExceedsMaxDuplicates(4) != null);
+		CardSwap.Settle(new[] { deck });
+		check("... and are spread over other new cards", deck.ExceedsMaxDuplicates(4) == null && deck.CardCount() == before && deck.GetCards().All(c => c.Form.Cost <= 2 && c.Form.Quality == Quality.Standard));
+		return bad;
+	}
+
 	private static CardItem GearItem(string id)
 	{
 		return new CardItem(CardDataManager.Instance.GetCard("Spell_Gear_" + id));
@@ -347,7 +483,7 @@ public static class NationCheck
 		{
 			string flavor = CardText.Flavor(form);
 			if (CardText.Notes(new CardItem(form)).Contains("MISSING")) check("missing text in the notes of " + form.ID, false);
-			if (!form.ID.StartsWith("Creature_NC_") && !form.ID.Contains("_NC2_") && form.Gear == Gear.None && form.Steed == global::Steed.None) continue;
+			if (!form.ID.StartsWith("Creature_NC_") && !form.ID.Contains("_NC2_") && !form.ID.Contains("_NC3_") && form.Gear == Gear.None && form.Steed == global::Steed.None) continue;
 			string folder = (form.Type == CardType.Creature) ? "Creatures/" + form.Faction.VisualBase() : (form.Type == CardType.Building) ? "Buildings" : "Spells";
 			if (Resources.Load<Texture>("Textures/CardArt/" + folder + "/" + form.SpriteName) == null) check("picture of " + form.ID + " in " + folder, false);
 			string text = new CardItem(form).Description.Split('\n')[0];
@@ -355,7 +491,7 @@ public static class NationCheck
 			if (slip == null && text.EndsWith(".") && text.Length <= 110 && flavor.Length > 0 && Said(flavor).Split(' ').Length <= 20) written++;
 			else check("writing rules: " + form.ID + ": " + text + " / " + flavor, false);
 		}
-		check("39 new cards follow the writing rules (" + written + ")", written == 39);
+		check("63 new cards follow the writing rules (" + written + ")", written == 63);
 		check("The number is on the card: " + GearItem("VenomFang").Description, GearItem("VenomFang").Description.Contains("POISON 3"));
 
 		var c = pair("VenomFang", null);
@@ -508,7 +644,7 @@ public static class NationCheck
 			if (card.Mount == Mount.Beast) beasts++;
 			if (card.Mount != Mount.None && !card.RawDescription.EndsWith("MOUNTED")) check("text on " + card.ID, false);
 		}
-		check("21 cards with riders, 10 with beasts: " + riders + ", " + beasts, riders == 21 && beasts == 10);
+		check("29 cards with riders, 10 with beasts: " + riders + ", " + beasts, riders == 29 && beasts == 10);
 
 		// The second set's own effects.
 		foreach (string id in new[] { "Creature_NC2_ThornWhisperer", "Creature_NC2_MammothBreaker", "Creature_NC2_ReefSmuggler" })

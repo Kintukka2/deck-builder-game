@@ -20,9 +20,10 @@ public static class CardText
 		return string.Join(", ", words.Where(word => word.Length > 0).ToArray()).ToUpper();
 	}
 
+	// Gold cards share the text of the standard ones.
 	public static string Flavor(CardForm card)
 	{
-		string key = "!!FLAVOR_" + card.ID.ToUpper(), text = KFFLocalization.Get(key);
+		string key = "!!FLAVOR_" + card.ID.Replace("_GL_", "_").ToUpper(), text = KFFLocalization.Get(key);
 		return (string.IsNullOrEmpty(text) || text.Contains(key)) ? string.Empty : text;
 	}
 

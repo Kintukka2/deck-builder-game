@@ -40,6 +40,25 @@ public class NationStarterPack : MonoBehaviour
 		return PlayerInfoScript.GetInstance() == null || PlayerInfoScript.GetInstance().DeckManager == null || FindFirstObjectByType<CWQuestLoad>(FindObjectsInactive.Include) == null;
 	}
 
+	// A set that replaced original cards: a save already has some of it (CardSwap), so it only gets the others, once.
+	private static void GiveMissing(PlayerInfoScript info, string prefix)
+	{
+		if (PlayerPrefs.HasKey("Given_" + prefix))
+		{
+			return;
+		}
+		foreach (CardForm form in CardDataManager.Instance.GetCards())
+		{
+			if (form.ID.StartsWith(prefix) && !info.DeckManager.HasCard(form.ID))
+			{
+				info.DeckManager.AddCard(new CardItem(form));
+			}
+		}
+		info.Save();
+		PlayerPrefs.SetInt("Given_" + prefix, 1);
+		PlayerPrefs.Save();
+	}
+
 	private static void Give(PlayerInfoScript info)
 	{
 		foreach (string prefix in Prefixes)
@@ -57,5 +76,6 @@ public class NationStarterPack : MonoBehaviour
 			}
 			info.Save();
 		}
+		GiveMissing(info, "Creature_NC3_");
 	}
 }

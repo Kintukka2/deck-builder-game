@@ -120,6 +120,7 @@ Every line is one of these:
 - Humor is welcome when it comes from people coping with dinosaurs. Tell it with a straight face and never explain it.
 - One or two sentences. Shorter is better, 20 words at most, not counting who says it ✔.
 - Each nation has a voice: Emerald is patient and unseen, Frostfang boasts, Sapphire tells sailors' tales.
+  Iron is dry and official, like an army report.
 
 Do not write:
 

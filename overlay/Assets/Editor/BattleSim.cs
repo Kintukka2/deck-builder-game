@@ -342,9 +342,13 @@ public static class BattleSim
 			// Same as CreatureBattleScript.DealDamage.
 			if (target != null && !target.Helpless)
 			{
-				if (Gears.RollDodge(attacker, target)) continue;
-				target.TakeDamage(attacker, Gears.RollCrit(attacker, NationTraits.AttackDamage(attacker, target)));
-				NationTraits.AfterFight(game, attacker, target);
+				if (!Gears.RollDodge(attacker, target))
+				{
+					CreatureScript hit = Formation.Defender(target);
+					hit.TakeDamage(attacker, Gears.RollCrit(attacker, NationTraits.AttackDamage(attacker, hit)));
+					NationTraits.AfterFight(game, attacker, hit);
+				}
+				Formation.Brace(attacker, target);
 			}
 			else
 			{
