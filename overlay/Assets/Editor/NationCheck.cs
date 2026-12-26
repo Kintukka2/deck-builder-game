@@ -228,6 +228,15 @@ public static class NationCheck
 		return flavor.Split(new[] { "\" - " }, StringSplitOptions.None)[0];
 	}
 
+	// No other card says the same. A gold card shares the line of its ordinary one.
+	private static bool Fresh(Dictionary<string, string> told, string flavor, CardForm card)
+	{
+		string id = card.ID.Replace("_GL_", "_"), other;
+		if (told.TryGetValue(flavor, out other)) return other == id;
+		told[flavor] = id;
+		return true;
+	}
+
 	private static CreatureScript Put(PlayerType side, int lane, Faction nation, int atk, int def, Mount mount = Mount.None)
 	{
 		GameState game = GameState.Instance;
@@ -1270,6 +1279,7 @@ public static class NationCheck
 		// docs/card-text.md, as far as a program can judge it.
 		string[] banned = { "health", "can't", "won't", "neighbor", "neighbour", "enemy", "dies", "falls", "killed", "next to", "for good", "fight" };
 		int written = 0;
+		var told = new Dictionary<string, string>();     // each flavor line and the card that has it
 		foreach (CardForm form in CardDataManager.Instance.GetCards())
 		{
 			string flavor = CardText.Flavor(form);
@@ -1282,7 +1292,7 @@ public static class NationCheck
 			if (form.Type == CardType.Creature && !IsNewFloop(form)) check("floop of " + form.ID, false);
 			string text = new CardItem(form).Description.Split('\n')[0];
 			string slip = banned.FirstOrDefault(word => System.Text.RegularExpressions.Regex.IsMatch(text, "\\b" + word + "\\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
-			if (slip == null && text.EndsWith(".") && text.Length <= 110 && flavor.Length > 0 && Said(flavor).Split(' ').Length <= 20) written++;
+			if (slip == null && text.EndsWith(".") && text.Length <= 110 && flavor.Length > 0 && Said(flavor).Split(' ').Length <= 18 && Fresh(told, flavor, form)) written++;
 			else check("writing rules: " + form.ID + ": " + text + " / " + flavor, false);
 		}
 		check("270 new cards follow the writing rules (" + written + ")", written == 270);

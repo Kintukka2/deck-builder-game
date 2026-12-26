@@ -26,40 +26,40 @@ creature() {
 NATION=Universal
 creature HiredBlade         "Hired Blade"          foot  1  4  2 1 DamageOpponent "" 2 "" Ninja \
   "Deal &lt;val1&gt; Damage to creature in opposing lane." \
-  "He charges extra for Tuesdays. Nobody has asked what happened on a Tuesday."
+  "He charges by the stab."
 creature CampCook           "Camp Cook"            foot  1  1  5 1 HealAdjacent "" 2 "" Pig \
   "Heal adjacent creatures &lt;val1&gt; points." \
   "&quot;It was a very old triceratops, so chew.&quot; - Camp Cook, at breakfast"
 creature SmoothTalker       "Smooth Talker"        foot  1  2  4 2 BlockFloop "" "" "" Mouthball \
   "Creature in opposing lane cannot use its Floop ability next turn." \
-  "He sold a general his own tent, then rented him the poles."
+  "He sold a general his own tent."
 creature OldCampaigner      "Old Campaigner"       foot  2  5  8 1 ATKPerNation ATKBonus 1 "" ChadBear \
   "Gain +&lt;val1&gt; Attack for each different nation among your creatures." \
-  "He can ask for his wages in eight languages and has had to in all of them."
+  "He has been in every army. He still has all the hats."
 creature BountyHunter       "Bounty Hunter"        foot  2  6  7 2 Bounty DamageOpponent 3 2 WhiteNinja \
   "Deal &lt;val1&gt; Damage to creature in opposing lane. If that destroys it, gain &lt;val2&gt; Magic Points this turn." \
-  "She brought back the wrong twin and was paid half."
+  "&quot;Dead or alive&quot; makes her job much easier."
 creature FieldBarber        "Field Barber"         foot  2  2 11 1 HealTarget "" 4 "" PeachDjini \
   "Heal one of your creatures &lt;val1&gt; points." \
-  "He pulls teeth, sets bones and cuts hair, always in that order."
+  "He cuts hair and sews up wounds. Tell him which one you came for."
 creature EggSmuggler        "Egg Smuggler"         foot  3  5 15 3 HatchMount HealTarget "" "" FutureScholar \
   "An adjacent creature becomes Mounted." \
-  "He tells the border guards it is a melon. This one has started to knock."
+  "&quot;It&apos;s a melon.&quot; - Egg Smuggler, as the melon starts to hatch"
 creature RaptorOutrider     "Raptor Outrider"      mounted 3  9 11 2 DamageTarget "" 4 "" FuriousChick \
   "Deal &lt;val1&gt; Damage to any opposing creature." \
-  "The contract covers her meals. The raptor&apos;s meals were in the small print."
+  "Her price includes meals. Nobody asked what the raptor eats."
 creature Turncoat           "Turncoat"             foot  4  9 17 3 SwapATK SwapATKDEFOpponent "" "" Phyllis \
   "Swap Attack with creature in opposing lane." \
-  "He owns eight uniforms and folds them all very neatly."
+  "He wears both uniforms and takes one off when he knows who is winning."
 creature SiegeCrew          "Siege Crew"           mounted 4 12 14 3 DamageOpponentAdjacents "" 4 "" Rocktopus \
   "Deal &lt;val1&gt; Damage to creature in opposing lane and its adjacent creatures." \
-  "They bill by the wall. Last month they knocked down one of their own by mistake."
+  "You pay for every wall they knock down. Please point at the right wall."
 creature FreeCompanyCaptain "Free Company Captain" foot  5 11 25 4 BonusPerNation ATKBonusAll 1 "" TheMariachi \
   "Your creatures gain +&lt;val1&gt; Attack and +&lt;val1&gt; Defense for each different nation among them." \
-  "Her soldiers have been at war with each other eleven times. They still share a tent."
+  "Her soldiers come from eight countries and agree on one thing: payday."
 creature UnpaidTyrannosaur  "Unpaid Tyrannosaur"   mounted 5 18 17 1 SpendMagicDamage DamageOpponent 2 "" TheDrooler \
   "Spend all your Magic Points. Deal &lt;val1&gt; Damage to creature in opposing lane for each." \
-  "The paymaster was sent to explain the delay. A second paymaster has been sent."
+  "We sent a man to explain why its pay is late. Send another man."
 
 [ "$(grep -c . "$ROWS")" = 24 ] || { echo "patch 022 made $(grep -c . "$ROWS") rows" >&2; exit 1; }
 
