@@ -34,6 +34,12 @@ public static class BattleBot
 	private static readonly List<string> problems = new List<string>();
 	private const string SelfTest = "BattleBot self-test";
 	private static bool sawPlay, captureWorks;
+	// BOT_RUN: plays an Expedition of that nation through its own screens.
+	private static readonly string runNation = Env("BOT_RUN", "");
+	private static readonly Queue<Action> runSteps = new Queue<Action>();   // one at a time, so new screens get drawn first
+	private static bool runReady, runFight, runQuit, runSkipped;
+	private static int runFights, runTurn;
+	private static string ownedBefore;
 	private static bool launched, placed, spun, readied, finished;
 	private static BattlePhase lastPhase = BattlePhase.Start;
 	private static int lastTurn = -1, lastShotTurn = -1, shots;
@@ -135,6 +141,7 @@ public static class BattleBot
 	{
 		if (!launched && deckStep >= 0) { DeckBuilder(); return; }
 		if (!launched) { TryLaunch(); return; }
+		if (runNation.Length > 0 && RunStep()) return;
 		LandscapeManagerScript lands = LandscapeManagerScript.GetInstance();
 		BattlePhaseManager phaseMgr = BattlePhaseManager.GetInstance();
 		if (lands == null || phaseMgr == null || !GameState.Instance.IsSetUp || GameState.Instance.LandscapeManager == null) return;
@@ -162,10 +169,12 @@ public static class BattleBot
 			phases.Add(phase.ToString());
 			Note("turn " + turn + "  " + phase + "  HP " + GameState.Instance.GetHealth(PlayerType.User) + " vs " + GameState.Instance.GetHealth(PlayerType.Opponent));
 			if (phase == BattlePhase.P1Setup && turn != lastShotTurn) { lastShotTurn = turn; Shot("turn" + turn); }
+			if (runNation.Length > 0 && phase.ToString().StartsWith("Result_")) { lastPhase = phase; Wait(0.5); return; }
 			if (phase.ToString().StartsWith("Result_") || phase == BattlePhase.GameOver) { Shot("end"); Finish("battle ended: " + phase); return; }
 			lastPhase = phase;
 			lastTurn = turn;
 		}
+		if (runNation.Length > 0) HurryFight(phase, turn);
 		if (turn > maxTurns) { Finish("stopped after " + maxTurns + " turns"); return; }
 
 		if (!placed) { PlaceLandscapes(lands); return; }
@@ -192,6 +201,12 @@ public static class BattleBot
 		if (quest == null || info.GetSelectedDeck() == null || info.GetSelectedDeck().Leader == null) return;
 
 		if (Env("BOT_DECK_BUILDER", "") == "1" && deckStep == -1) { deckStep = 0; Wait(12); return; }   // let the startup logos finish
+		if (runNation.Length > 0)
+		{
+			// Past the logos and the first start's terms screen, to "Tap anywhere to start".
+			if (!runReady) { runReady = true; info.AcceptTOS(); info.AcceptPP(); }
+			if (MenuController.GetInstance().MenuState != MenuController.MenuStates.Start) { Wait(0.5); return; }
+		}
 
 		DebugFlagsScript.GetInstance().stopTutorial = true;
 		GlobalFlags.Instance.stopTutorial = true;
@@ -199,6 +214,25 @@ public static class BattleBot
 		// Skip the cutscene that plays before a quest's first win.
 		if (quest.NisPreLaunch != null) typeof(QuestData).GetProperty("NisPreLaunch").SetValue(quest, null, null);
 		Shot("menu");
+		if (runNation.Length > 0)
+		{
+			launched = true;
+			MenuController.GetInstance().SwitchToMainMenu();
+			Func<bool> entrance = () => GameObject.Find("Expedition") != null;
+			runSteps.Enqueue(() =>
+			{
+				var calendar = UnityEngine.Object.FindFirstObjectByType<CalendarGiftController>();
+				if (calendar == null) return;
+				Check(!entrance(), "no entrance over a pop-up");
+				Shot("run-popup");
+				calendar.CalendarHide.Play(true);
+				Wait(3);
+			});
+			// The starter pack arrives a moment after the menu does.
+			runSteps.Enqueue(() => { Check(entrance(), "entrance on the main menu"); ownedBefore = Owned(PlayerInfoScript.GetInstance()); Note("owned before: " + ownedBefore); Shot("run-entrance"); if (!entrance()) Finish("BOT ERROR: no way in"); });
+			Wait(3);
+			return;
+		}
 		Deck deck = info.GetSelectedDeckCopy();
 		if (playerDeckId.Length > 0)
 		{
@@ -216,6 +250,174 @@ public static class BattleBot
 		go.GetComponent<QuestLaunchHelper>().LaunchQuest(questId, deck, enemy);
 		launched = true;
 		Note("launched quest " + questId + ", enemy deck " + quest.OpponentDeckID + ", player deck " + (playerDeckId.Length > 0 ? playerDeckId : "(selected)"));
+	}
+
+	private static string Owned(PlayerInfoScript info)
+	{
+		return info.DeckManager.Inventory.Count + " cards, " + info.Coins + " coins, " + info.Gems + " gems, " + info.GetSelectedDeck().Leader.XP + " xp, quest " + info.GetCurrentQuest().QuestID + ", selected deck " + info.GetSelectedDeck().CardCount();
+	}
+
+	// One click on the Expedition's screens. False while a fight is on.
+	private static bool RunStep()
+	{
+		if (RunBattle.InProgress)
+		{
+			if (!runFight)
+			{
+				runFight = true;
+				runFights++;
+				placed = spun = readied = flooping = false;
+				lastPhase = BattlePhase.Start;
+				lastTurn = lastShotTurn = -1;
+				Note("fight " + runFights + ": " + RunState.Current.Here.Stop + " against " + RunState.Current.Here.Enemy + ", quest " + GameState.Instance.ActiveQuest.QuestID + ", health " + GameState.Instance.GetHealth(PlayerType.User) + "/" + GameState.Instance.GetMaxHealth(PlayerType.User) + " vs " + GameState.Instance.GetHealth(PlayerType.Opponent));
+			}
+			return false;
+		}
+		RunScreen screen = UnityEngine.Object.FindFirstObjectByType<RunScreen>();
+		if (runFight)
+		{
+			if (!screen.IsOpen) return true;
+			runFight = false;
+			RunState now = RunState.Current;
+			Note("back on the map: health " + now.Health + ", busy " + now.Busy + ", end " + now.End);
+			Check(!GlobalFlags.Instance.stopTutorial || DebugFlagsScript.GetInstance().stopTutorial, "tutorial switch put back");
+			Wait(1);
+			return true;
+		}
+		Wait(0.4);
+		if (runSteps.Count > 0) { runSteps.Dequeue()(); return true; }
+		RunState run = RunState.Current;
+		Transform root = screen.transform;
+		Action<string> click = name => runSteps.Enqueue(() => Click(root.Cast<Transform>().Last(), name));
+		Action<string> shot = name => runSteps.Enqueue(() => Shot("run-" + name));
+		if (!screen.IsOpen)
+		{
+			Click(root, "Expedition");
+			return true;
+		}
+		Transform page = root.Cast<Transform>().Last(t => t.name != "Expedition");
+		switch (page.name)
+		{
+		case "Nations":
+			shot("Nations");
+			click("Nation " + runNation);
+			shot("Nations-picked");
+			click("Begin");
+			// BOT_RUN_LATE=<health>: walks straight to the last stop before the camp, with that much health left.
+			if (Env("BOT_RUN_LATE", "").Length > 0) runSteps.Enqueue(() =>
+			{
+				RunState late = RunState.Current;
+				while (late.Here == null || late.Here.Next.All(i => late.Map[i].Stop != RunStop.Camp)) { late.At = late.Choices().First(); late.Visited.Add(late.At); }
+				late.Health = int.Parse(Env("BOT_RUN_LATE", ""));
+				click("Deck");
+				click("Back");
+			});
+			break;
+		case "Map":
+			// Elites and armories first, to see everything.
+			if (runFights < 3 || run.Busy) shot("Map");
+			click("Stop " + run.Choices().OrderBy(i => run.Map[i].Stop == RunStop.Battle ? 1 : 0).First());
+			if (runFights < 3 || run.Busy) shot("Map-stop");
+			click("Go");
+			break;
+		case "Offer":
+			shot("Offer-" + run.Here.Stop);
+			int had = run.Deck.Count;
+			string wanted = run.Offers[0].Cards[1];
+			if (run.Visited.Count == 2 && !runSkipped)
+			{
+				runSkipped = true;
+				click("Skip");
+				runSteps.Enqueue(() => Check(run.Deck.Count == had, "took none"));
+				break;
+			}
+			click("Take 1");
+			runSteps.Enqueue(() => Check(run.Deck.Count == had + 1 && run.Deck.Last().Id == wanted, "took " + wanted));
+			break;
+		case "Camp":
+			shot("Camp");
+			if (run.Health < run.MaxHealth / 2)
+			{
+				int hurt = run.Health;
+				click("Rest");
+				runSteps.Enqueue(() => Check(run.Health > hurt, "rested from " + hurt + " to " + run.Health));
+				break;
+			}
+			click("Train");
+			shot("Train");
+			click("Card 0");
+			runSteps.Enqueue(() => Check(run.Deck.Any(c => c.Trained), "trained " + string.Join(",", run.Deck.Where(c => c.Trained).Select(c => c.Id).ToArray())));
+			break;
+		case "End":
+			shot("End");
+			click("Deck");
+			shot("Army");
+			click("Back");
+			runSteps.Enqueue(() => Check(JsonUtility.ToJson(RunState.Load()) == JsonUtility.ToJson(run), "the finished run is on disk"));
+			click("Close");
+			runSteps.Enqueue(() =>
+			{
+				Check(!screen.IsOpen && RunState.Load() == null, "closing the end screen forgets the run");
+				Shot("run-after");
+				Note("menu state " + MenuController.GetInstance().MenuState + ", entrance " + (GameObject.Find("Expedition") != null));
+				Check(UnityEngine.Object.FindObjectsByType<UICamera>(FindObjectsSortMode.None).Any(c => c.enabled), "the menu works again");
+				string owned = Owned(PlayerInfoScript.GetInstance());
+				Check(owned == ownedBefore, "collection untouched: " + owned);
+				Finish("expedition ended: " + run.End + " after " + runFights + " fights");
+			});
+			break;
+		default:
+			Check(false, "unexpected page " + page.name);
+			Finish("BOT ERROR: unexpected page " + page.name);
+			break;
+		}
+		return true;
+	}
+
+	// Presses a button of ours after checking that a click there would really reach it.
+	private static bool Click(Transform root, string name)
+	{
+		var button = root.GetComponentsInChildren<UnityEngine.UI.Button>().LastOrDefault(b => b.name == name);
+		if (button == null) { Note("no button " + name + " yet"); Wait(0.5); return false; }
+		Canvas.ForceUpdateCanvases();
+		var events = UnityEngine.EventSystems.EventSystem.current;
+		var hits = new List<UnityEngine.EventSystems.RaycastResult>();
+		if (events != null) events.RaycastAll(new UnityEngine.EventSystems.PointerEventData(events) { position = button.transform.position }, hits);
+		bool reached = hits.Count > 0 && hits[0].gameObject.transform.IsChildOf(button.transform);
+		if (!reached) Check(false, "a click on " + name + " lands on " + (hits.Count == 0 ? "nothing" : hits[0].gameObject.name));
+		Note("click " + name);
+		button.onClick.Invoke();
+		return true;
+	}
+
+	// BOT_RUN_WIN=1 makes enemies weak and keeps you alive, to get through a whole run. The second fight is left once
+	// through the pause menu's quit button, and tried again.
+	private static void HurryFight(BattlePhase phase, int turn)
+	{
+		GameState game = GameState.Instance;
+		if (phase != BattlePhase.P1Setup || turn == runTurn) return;
+		runTurn = turn;
+		if (runFights == 2 && !runQuit)
+		{
+			runQuit = true;
+			runTurn = 0;
+			Note("quitting this fight");
+			new GameObject("Quit", typeof(CWReturnToMainMenu)).SendMessage("OnClick");
+			Wait(1);
+			return;
+		}
+		if (Env("BOT_RUN_WIN", "") == "1" && turn > 1)
+		{
+			game.SetHealth(PlayerType.Opponent, Math.Min(game.GetHealth(PlayerType.Opponent), 1));
+			game.SetHealth(PlayerType.User, Math.Max(game.GetHealth(PlayerType.User), 20));
+		}
+		// Otherwise the boss fight starts with an empty deck, to run out of cards.
+		else if (Env("BOT_RUN_WIN", "") != "1" && RunState.Current.Here.Stop == RunStop.Boss && turn <= 2)
+		{
+			Deck deck = game.GetDeck(PlayerType.User);
+			while (deck.CardCount() > 0) game.DiscardCard(PlayerType.User, deck.DealCard());
+			Note("deck emptied");
+		}
 	}
 
 	// Exactly these cards, repeated, on landscapes that fit them.
@@ -417,7 +619,7 @@ public static class BattleBot
 		Note("enemy lanes: " + Lanes(PlayerType.Opponent) + ", first player " + GameDataScript.GetInstance().FirstPlayer);
 		bottle.battleReadyButton.SendMessage("OnClick", SendMessageOptions.DontRequireReceiver);
 		readied = true;
-		int hp = int.Parse(Env("BOT_HP", "300"));
+		int hp = (runNation.Length > 0) ? 0 : int.Parse(Env("BOT_HP", "300"));
 		if (hp > 0) GameState.Instance.SetHealth(hp, hp);   // long enough to see plenty of combat
 		Wait(1);
 	}
@@ -547,13 +749,32 @@ public static class BattleBot
 	// Batch mode has no Game window, so draw every active camera into a texture in depth order.
 	private static void Shot(string name)
 	{
-		if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null || shots >= 30) return;
+		if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null || shots >= (runNation.Length > 0 ? 60 : 30)) return;
 		var rt = new RenderTexture(1280, 720, 24);
 		foreach (Camera cam in Camera.allCameras.Where(c => c.targetTexture == null).OrderBy(c => c.depth))
 		{
 			cam.targetTexture = rt;
 			cam.Render();
 			cam.targetTexture = null;
+		}
+		// Our own screens are drawn over all cameras, so they need one here.
+		RunScreen screen = UnityEngine.Object.FindFirstObjectByType<RunScreen>();
+		if (screen != null)
+		{
+			Camera lens = new GameObject("Lens").AddComponent<Camera>();
+			lens.clearFlags = CameraClearFlags.Depth;
+			lens.cullingMask = 1 << screen.gameObject.layer;
+			lens.transform.position = new Vector3(0f, 9000f, 0f);
+			lens.targetTexture = rt;
+			Canvas canvas = screen.GetComponent<Canvas>();
+			canvas.renderMode = RenderMode.ScreenSpaceCamera;
+			canvas.worldCamera = lens;
+			Canvas.ForceUpdateCanvases();
+			lens.Render();
+			canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+			canvas.worldCamera = null;
+			lens.targetTexture = null;
+			UnityEngine.Object.DestroyImmediate(lens.gameObject);
 		}
 		RenderTexture old = RenderTexture.active;
 		RenderTexture.active = rt;
@@ -570,7 +791,7 @@ public static class BattleBot
 		finished = true;
 		outcome = result;
 		bool reachedCombat = phases.Contains("P1Battle") || phases.Contains("P2Battle");
-		bool ok = captureWorks && problems.Count == 0 && exceptions.Count == 0 && reachedCombat && combatDamage.Count > 0 && !result.StartsWith("TIMEOUT") && !result.StartsWith("BOT ERROR");
+		bool ok = captureWorks && problems.Count == 0 && exceptions.Count == 0 && reachedCombat && (combatDamage.Count > 0 || Env("BOT_RUN_WIN", "") == "1") && !result.StartsWith("TIMEOUT") && !result.StartsWith("BOT ERROR");
 		var sb = new StringBuilder();
 		sb.AppendLine((ok ? "PASS" : "FAIL") + "  " + outcome);
 		foreach (string p in problems) sb.AppendLine("PROBLEM: " + p);

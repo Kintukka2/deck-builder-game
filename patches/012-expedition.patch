@@ -1,0 +1,56 @@
+diff --git a/Assets/Scripts/Assembly-CSharp/CardItem.cs b/Assets/Scripts/Assembly-CSharp/CardItem.cs
+--- a/Assets/Scripts/Assembly-CSharp/CardItem.cs
++++ b/Assets/Scripts/Assembly-CSharp/CardItem.cs
+@@ -22,11 +22,14 @@ public class CardItem
+ 
+ 	public List<int> membership;
+ 
++	// Trained at the camp of an Expedition.
++	public bool Trained { get; set; }
++
+ 	public int ATK
+ 	{
+ 		get
+ 		{
+-			return Level * Form.BaseATK;
++			return Level * Form.BaseATK + (Trained ? RunRules.TrainingBonus(Form.BaseATK) : 0);
+ 		}
+ 	}
+ 
+@@ -34,7 +37,7 @@ public class CardItem
+ 	{
+ 		get
+ 		{
+-			return Level * Form.BaseDEF;
++			return Level * Form.BaseDEF + (Trained ? RunRules.TrainingBonus(Form.BaseDEF) : 0);
+ 		}
+ 	}
+ 
+diff --git a/Assets/Scripts/Assembly-CSharp/CreatureBattleScript.cs b/Assets/Scripts/Assembly-CSharp/CreatureBattleScript.cs
+--- a/Assets/Scripts/Assembly-CSharp/CreatureBattleScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/CreatureBattleScript.cs
+@@ -326,7 +326,7 @@ public class CreatureBattleScript : MonoBehaviour
+ 		VOManager.Instance.PlayEvent(Player, VOEvent.CreatureDestroyed);
+ 		VOManager.Instance.PlayEvent(!Player, VOEvent.DestroyCreature);
+ 		tombStoneScript.tombStone = panelMgr.tombstoneObjs[(int)PlayerType.Opponent];
+-		if (Player == PlayerType.Opponent && !QuestEarningManager.GetInstance().dropedThisBattle)
++		if (Player == PlayerType.Opponent && !QuestEarningManager.GetInstance().dropedThisBattle && !RunBattle.InProgress)
+ 		{
+ 			QuestData qd = GameState.Instance.ActiveQuest;
+ 			bool dropCard = CanDropCard() || DebugFlagsScript.GetInstance().battleDisplay.forceLootDrop;
+diff --git a/Assets/Scripts/Assembly-CSharp/GameState.cs b/Assets/Scripts/Assembly-CSharp/GameState.cs
+--- a/Assets/Scripts/Assembly-CSharp/GameState.cs
++++ b/Assets/Scripts/Assembly-CSharp/GameState.cs
+@@ -1929,7 +1929,11 @@ public class GameState
+ 		else
+ 		{
+ 			phaseMgr = BattlePhaseManager.GetInstance();
+-			if (player == PlayerType.User)
++			if (player == PlayerType.User && RunBattle.InProgress)
++			{
++				RunBattle.OutOfCards();
++			}
++			else if (player == PlayerType.User)
+ 			{
+ 				phaseMgr.Phase = BattlePhase.OutOfCards;
+ 			}

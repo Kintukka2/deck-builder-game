@@ -11,6 +11,8 @@
 #   BOT_MAGIC=10                         both sides start with this much magic
 #   BOT_SPEED=4                          run the game faster
 #   BOT_DECK_BUILDER=1                   first build a deck in the deck builder, then fight with it
+#   BOT_RUN=Swamp                        play an Expedition of that nation; BOT_RUN_WIN=1 weakens its enemies,
+#                                        BOT_RUN_LATE=40 starts just before the camp with 40 health
 #   BOT_HP=300                           health for both sides (0 keeps the quest's own)
 #   BOT_TURNS=10  BOT_SECONDS=240        limits
 #

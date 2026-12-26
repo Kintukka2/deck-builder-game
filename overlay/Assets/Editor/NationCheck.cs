@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using UnityEditor;
 using UnityEngine;
@@ -92,6 +94,7 @@ public static class NationCheck
 		bad += CheckMounts(report);
 		bad += CheckForecast(report);
 		bad += CheckGear(report);
+		bad += CheckExpedition(report);
 		if ((int)Faction.Universal != (int)LandscapeType.None)
 		{
 			report.AppendLine("Universal and None no longer line up");
@@ -103,6 +106,81 @@ public static class NationCheck
 		Directory.CreateDirectory(logs);
 		File.WriteAllText(Path.Combine(logs, "nationcheck.txt"), report.ToString());
 		EditorApplication.Exit(bad == 0 ? 0 : 1);
+	}
+
+	// Draws many maps and walks a run on each with random choices, saving and loading on the way.
+	private static int CheckExpedition(StringBuilder report)
+	{
+		const int RUNS = 400;
+		int bad = 0, elites = 0, armories = 0, fewest = 99, most = 0, rares = 0, offers = 0;
+		Action<bool, string> need = (ok, what) => { if (!ok && ++bad < 20) report.AppendLine("WRONG expedition: " + what); };
+		for (int seed = 1; seed <= RUNS; seed++)
+		{
+			LandscapeType nation = NationExtensions.Nations[seed % 8];
+			RunState run = RunRules.Begin(nation, seed);
+			List<RunNode> map = run.Map;
+			need(run.Deck.Count == 12, "starting deck of " + run.Deck.Count);
+			need(JsonUtility.ToJson(RunRules.Begin(nation, seed)) == JsonUtility.ToJson(run), "seed " + seed + " gives two different runs");
+			need(run.Choices().Count >= 2, "seed " + seed + " has one way to start");
+			for (int i = 0; i < map.Count; i++)
+			{
+				RunNode node = map[i];
+				need(node.Stop == RunStop.Boss || node.Next.Count > 0, "seed " + seed + " dead end");
+				need(node.Row == 0 || map.Any(m => m.Next.Contains(i)), "seed " + seed + " stop nobody can reach");
+				need(node.Next.All(n => map[n].Row == node.Row + 1), "seed " + seed + " path skips a row");
+				need(node.IsFight == (node.Enemy != LandscapeType.None) && node.Enemy != nation, "seed " + seed + " wrong enemy " + node.Enemy);
+				need(node.Next.Select(n => map[n].Stop + "/" + map[n].Enemy).Distinct().Count() == node.Next.Count, "seed " + seed + " offers the same stop twice");
+				need(node.Stop != RunStop.Elite || node.Row >= 2 && node.Next.All(n => map[n].Stop != RunStop.Elite), "seed " + seed + " elites too early or in a row");
+				if (node.Row < 4)
+					foreach (RunNode other in map.Where(m => m.Row == node.Row && m.Column > node.Column))
+						need(node.Next.Max(n => map[n].Column) <= other.Next.Min(n => map[n].Column), "seed " + seed + " paths cross");
+				if (node.Stop == RunStop.Elite) elites++;
+				if (node.Stop == RunStop.Armory) armories++;
+				if (node.IsFight)
+				{
+					Deck enemy = RunRules.EnemyDeck(run, node);
+					need(enemy.CardCount() >= 16 && enemy.GetCards().All(c => c.Form.Faction == Faction.Universal || (int)c.Form.Faction == (int)node.Enemy), "enemy deck");
+				}
+			}
+			var random = new System.Random(seed);
+			while (run.End == RunEnd.None)
+			{
+				run = JsonUtility.FromJson<RunState>(JsonUtility.ToJson(run));
+				if (run.Offers.Count > 0)
+				{
+					RunOffer offer = run.Offers[0];
+					offers++;
+					if (offer.Cards.Any(id => CardDataManager.Instance.GetCard(id).Rarity >= 4)) rares++;
+					need(offer.Cards.Distinct().Count() == 3, "offer of " + offer.Cards.Count);
+					need(offer.Cards.Select(id => CardDataManager.Instance.GetCard(id).Faction).All(f => f == Faction.Universal || (int)f == (int)nation), "a card this nation can't play");
+					int size = run.Deck.Count;
+					int take = random.Next(4);
+					RunRules.Take(run, take == 3 ? null : offer.Cards[take]);
+					need(run.Deck.Count == size + (take == 3 ? 0 : 1), "card not added");
+					continue;
+				}
+				List<int> choices = run.Choices();
+				RunRules.Enter(run, choices[random.Next(choices.Count)]);
+				if (run.Busy) need(run.Choices().Count == 1 && run.Choices()[0] == run.At, "can walk away from a fight");
+				if (!run.Busy) continue;
+				if (run.Here.Stop == RunStop.Camp)
+				{
+					run.Health = 20;
+					RunCard card = run.Deck.First(RunRules.CanTrain);
+					CardItem before = card.ToCard();
+					if (seed % 2 == 0) { RunRules.Rest(run); need(run.Health == 20 + run.MaxHealth * 30 / 100, "rest gives " + run.Health); }
+					else { RunRules.Train(run, card); need(card.ToCard().ATK > before.ATK && card.ToCard().DEF > before.DEF && !RunRules.CanTrain(card), "training"); }
+				}
+				else RunRules.Win(run, 25);
+			}
+			need(run.End == RunEnd.Won, "ended " + run.End);
+			fewest = Math.Min(fewest, run.FightsWon);
+			most = Math.Max(most, run.FightsWon);
+		}
+		need(fewest >= 5 && most == 6, "fights per run " + fewest + " to " + most);
+		need(elites > RUNS / 2 && armories > RUNS / 2, "too few elites or armories");
+		if (bad == 0) report.AppendLine("OK " + RUNS + " expeditions: " + fewest + " to " + most + " fights, " + ((float)elites / RUNS).ToString("0.0") + " elites and " + ((float)armories / RUNS).ToString("0.0") + " armories per map, a rare card in " + 100 * rares / offers + "% of rewards");
+		return bad;
 	}
 
 	private static CreatureScript Put(PlayerType side, int lane, Faction nation, int atk, int def, Mount mount = Mount.None)

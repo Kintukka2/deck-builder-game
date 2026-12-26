@@ -51,7 +51,8 @@ public static class BattleSim
 		var watch = System.Diagnostics.Stopwatch.StartNew();
 		var sb = new StringBuilder();
 		sb.AppendLine("mode " + mode + ", " + games + " games per pairing, hero health " + health + (off.Length == 0 ? "" : ", no trait for " + off) + (matchups ? "" : ", no matchups"));
-		if (mode == "ai") CompareAI(sb, games, health);
+		if (mode == "run") Expeditions(sb, games);
+		else if (mode == "ai") CompareAI(sb, games, health);
 		else Nations(sb, games, health);
 		CWFloopActionManager.Instant = false;
 		SetAI("traits");
@@ -123,6 +124,71 @@ public static class BattleSim
 		}
 	}
 
+	// Whole Expeditions, with the AI playing for the player too. It takes paths and rewards at random,
+	// rests at the camp when hurt and trains otherwise, so a person should do better.
+	private static void Expeditions(StringBuilder sb, int games)
+	{
+		var fell = new SortedDictionary<string, int>();
+		var seen = new SortedDictionary<int, List<int>>();
+		int wins = 0, played = 0;
+		foreach (LandscapeType nation in NationExtensions.Nations)
+		{
+			int won = 0, fights = 0, size = 0;
+			for (int i = 0; i < games; i++)
+			{
+				RunState run = RunRules.Begin(nation, UnityEngine.Random.Range(1, 1000000));
+				while (run.End == RunEnd.None)
+				{
+					if (run.Offers.Count > 0)
+					{
+						List<string> cards = run.Offers[0].Cards;
+						RunRules.Take(run, cards[UnityEngine.Random.Range(0, cards.Count)]);
+						continue;
+					}
+					List<int> choices = run.Choices();
+					RunRules.Enter(run, choices[UnityEngine.Random.Range(0, choices.Count)]);
+					if (!run.Busy) continue;
+					RunNode node = run.Here;
+					if (node.Stop == RunStop.Camp)
+					{
+						if (run.Health < run.MaxHealth * 0.7f) RunRules.Rest(run);
+						else RunRules.Train(run, run.Deck.Where(RunRules.CanTrain).OrderByDescending(c => c.ToCard().Form.Cost).First());
+						continue;
+					}
+					Deck mine = RunRules.PlayerDeck(run), theirs = RunRules.EnemyDeck(run, node);
+					bool first = UnityEngine.Random.Range(0, 2) == 0;
+					int length, left, before = run.Health, enemy = RunRules.EnemyHealth(node);
+					int winner = first ? Play(mine, theirs, before, enemy, "traits", "traits", out length, out left) : Play(theirs, mine, enemy, before, "traits", "traits", out length, out left);
+					if (winner == -2) break;
+					fights++;
+					if ((winner == 0) == first && winner >= 0)
+					{
+						RunRules.Win(run, left);
+						int key = node.Row * 10 + (node.Stop == RunStop.Elite ? 1 : 0);
+						if (!seen.ContainsKey(key)) seen[key] = new List<int>();
+						seen[key].Add(before - left);
+					}
+					else
+					{
+						RunRules.Lose(run);
+						string where = "row " + node.Row + " " + node.Stop;
+						int n;
+						fell.TryGetValue(where, out n);
+						fell[where] = n + 1;
+					}
+				}
+				size += run.Deck.Count;
+				if (run.End == RunEnd.Won) won++;
+			}
+			wins += won;
+			played += games;
+			sb.AppendLine(nation.NationName().PadRight(22) + " wins " + (100f * won / games).ToString("0") + "% of runs, " + ((float)fights / games).ToString("0.0") + " fights, final deck " + ((float)size / games).ToString("0.0"));
+		}
+		sb.AppendLine("all: " + (100f * wins / played).ToString("0") + "%");
+		sb.AppendLine("fell at: " + string.Join(", ", fell.Select(f => f.Key + " " + (100f * f.Value / played).ToString("0") + "%").ToArray()));
+		sb.AppendLine("health lost in won fights: " + string.Join(", ", seen.Select(s => "row " + s.Key / 10 + (s.Key % 10 == 1 ? " elite " : " ") + s.Value.Average().ToString("0")).ToArray()));
+	}
+
 	// AIs: "port" (the port's scoring), "round" (plays the round out, no traits), "traits" (what the game uses).
 	private static void SetAI(string kind)
 	{
@@ -189,7 +255,15 @@ public static class BattleSim
 	// 0 = the side going first won, 1 = the other, -1 = draw, -2 = something threw.
 	private static int Play(Deck first, Deck second, int health, string firstAI, string secondAI, out int turn)
 	{
+		int left;
+		return Play(first, second, health, health, firstAI, secondAI, out turn, out left);
+	}
+
+	// left = the winner's remaining health.
+	private static int Play(Deck first, Deck second, int firstHealth, int secondHealth, string firstAI, string secondAI, out int turn, out int left)
+	{
 		turn = 0;
+		left = 0;
 		try
 		{
 			GameState game = GameState.Instance;
@@ -197,7 +271,7 @@ public static class BattleSim
 			first.Leader = second.Leader = leader;
 			game.Reset();
 			game.SetDecks(second, first);
-			game.SetHealth(health, health);
+			game.SetHealth(secondHealth, firstHealth);
 			game.SetMinHealth(0, 0);
 			GameDataScript data = GameDataScript.GetInstance();
 			data.FirstPlayer = (int)Me + 1;
@@ -217,6 +291,7 @@ public static class BattleSim
 				data.Turn = turn;
 				SetAI(isFirst ? firstAI : secondAI);
 				TakeTurn(game, turn);
+				left = Math.Max(game.GetHealth(Me), game.GetHealth(Foe));
 				if (game.GetHealth(Foe) <= 0) return isFirst ? 0 : 1;
 				if (game.GetHealth(Me) <= 0) return isFirst ? 1 : 0;
 				SwapSeats(game);

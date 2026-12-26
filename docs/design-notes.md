@@ -91,7 +91,41 @@ Where the ideas come from:
 
 ## Next
 
-The roguelite run (one act, about 6 battles, card rewards, one camp stop, a boss), then joining them up.
+Joining it all up: the Stablemaster and Forge as stops, remounting, mounts as rewards, and runs that feed the
+collection (chests, unlocked commanders and starting decks).
+
+Later: the campaign becomes a story mode with one chapter per nation. Until then it stays as it is, for
+collecting cards and practising.
+
+## The Expedition (roguelite run)
+
+A separate mode, started with the Expedition button on the main menu and the battle menu. It has its own map,
+deck and save file (`expedition.json`) and never touches the collection, coins, quests or the campaign.
+
+- Pick a nation: 12 cards (its cheap creatures, one big one, Spiked Barding, War Banner), 45 health, a commander.
+- The map has 7 steps: 4 with branches, then always one camp and the boss. A run is 5 or 6 fights.
+- Battle: one of three cards. Elite: tougher, with one of three pieces of gear as well. Armory: gear without a fight.
+- Camp: heal 30%, or train one creature (+30% attack and health).
+- Wounds carry over, with 6 health back after a win. Losing a fight ends the run.
+- Out of cards: the discard pile is shuffled back in and hunger costs 2 health, then 4, then 6. No gems.
+- Leaving a fight through the pause menu lets you start that fight again.
+- Commanders and arenas are borrowed from the campaign's quests, the boss is always the Ice King's arena.
+
+What it borrows, and from where:
+
+| Idea | From |
+|---|---|
+| Paths that never cross, an easy first step, no early or back-to-back elites, always a camp before the boss | [Slay the Spire's map](https://slaythespire.wiki.gg/wiki/Map_Locations) |
+| Heal 30% or improve one card | [Slay the Spire's rest sites](https://slaythespire.wiki.gg/wiki/Rest_Sites), [Inscryption's campfire](https://inscryption.fandom.com/wiki/Act_I) |
+| One of three cards, and rare ones getting likelier until one shows up | [Slay the Spire's cards](https://slaythespire.wiki.gg/wiki/Cards) |
+| Every stop shows its enemy and reward before you choose | [Monster Train](https://www.pcgamer.com/monster-train-is-a-deckbuilder-that-tries-to-do-it-all-and-actually-pulls-it-off) |
+| Elite fights that give equipment | [Tape to Tape](https://www.shacknews.com/article/151132/tape-to-tape-review-score) |
+
+Ideas kept for later: removing cards at a stop (Wildfrost), artifacts and unlocks after a lost run
+(Tape to Tape), three acts.
+
+The rules and all numbers are in `RunRules.cs`, the map in `RunMap.cs`, the screens in `RunScreen.cs`. The numbers
+are rough: the AI playing its cards well but choosing paths and rewards at random wins 35-40% of its runs and loses the first fight 1% of the time.
 
 ## Battle rules (from Card Wars, to adapt)
 
@@ -260,7 +294,8 @@ offline with a local save. The battle bot always runs with the address pointed a
 creature damage, exceptions and pictures. It fails if creatures never damage each other or
 anything throws. With `BOT_DECK_BUILDER=1` it first builds a deck
 and picks landscapes in the deck builder. It plays the player's floops too. `NationCheck.Run` checks the trait rules, and that the AI's forecast equals the real damage. It plays gear on the player's
-creatures, and `BOT_RING=Hit|Crit|Miss` taps the battle ring. Not covered yet: the player's other spells and
+creatures, and `BOT_RING=Hit|Crit|Miss` taps the battle ring. `BOT_RUN=Swamp` plays an Expedition of that nation
+through its own screens instead. Not covered yet: the player's other spells and
 commander ability, and the shop. Note that the port replaces Unity's `Debug` class with one that
 prints nothing, so use `UnityEngine.Debug` when a message has to appear.
 
