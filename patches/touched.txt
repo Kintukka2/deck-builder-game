@@ -34,3 +34,6 @@ Assets/Scripts/Assembly-CSharp/SwapATKDEFOpponent.cs
 Assets/Scripts/Assembly-CSharp/SwapATKDEFSelf.cs
 Assets/Scripts/Assembly-CSharp/CWBattleSequenceController.cs
 Assets/StreamingAssets/Blueprints/db_Spells.json
+Assets/Resources/ExpeditionFont.ttf
+Assets/Resources/ExpeditionFont.ttf.meta
+Assets/Scripts/Assembly-CSharp/CardItem.cs
