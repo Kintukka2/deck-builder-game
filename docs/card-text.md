@@ -100,53 +100,64 @@ All three name the place and the target first, state what is always true as a pl
 
 ## Flavor text
 
-Flavor text has its own rules, because it does the opposite job. Rules text gives orders; flavor text tells a tiny
-story. It appears only in the box beside an enlarged card, never on the card. Every new card has one ✔.
+Rules text gives orders. Flavor text is one quick joke or picture about the card. It appears only in the box beside an
+enlarged card, never on the card. Every new card has one ✔.
 
-**The one test:** ask "what does this mean?". If you cannot answer in one plain sentence, or the answer is
-"it just sounds good", write a new one.
+**The one test:** a player who has never seen the game reads it once, at normal speed, and gets it. If you have to
+explain it, throw it away and write another. Do not repair it.
 
-Every line is one of these:
+### How to write one
 
-| Kind | Example |
+1. Look at the name and what the card does. Write down the plain fact: "Destroys the Building across. It is a triceratops."
+2. Ask what somebody standing there would see, say or shout: "The gate was locked. The triceratops used the wall."
+3. Put the funny thing in the words themselves, and at the end. The reader must not have to work out a missing step.
+4. Read it aloud. If you stumble, or it sounds like a book, use shorter words.
+
+### Rules
+
+- **Short.** Aim for 5 to 14 words. 18 at most, not counting who says it ✔. One short line is often the best one.
+- **Everyday words.** Bed, soup, door, boots. If a job or an object needs explaining (quartermaster, ledger), leave it out,
+  unless it is the card's own name.
+- **Say what happened.** If the bridge fell down, the line says that it fell down.
+- **About this card.** It should match what the card does or what is in the picture. Swap the name: if the line still
+  works, it is too general.
+- **One joke.** No second fact, no list of details, no number that does not matter. "Nineteen swords" is fine because the
+  number is the joke.
+- **No line twice**, and no joke twice: check the other cards ✔ (only identical lines).
+- **Mix the shapes.** Not every card in a set may be two flat sentences.
+
+| Shape | Example |
 |---|---|
-| **Something that happened** | **Triceratops** It once walked through a castle wall because there was hay on the other side. |
-| **What living with it is like** | **Spiked Barding** The stable boys feed this one with a very long stick. |
-| **Somebody says it**, with who and when | **Raptor Flanker** "Only one raptor. We can take it." - last page of a border patrol's logbook |
+| Somebody says or shouts it | **Smoke Flier** "Did we hit her?" - forty archers, shooting at smoke |
+| A warning or advice to the reader | **Blade Dancer** The dance is beautiful. Do not sit in the front row. |
+| One plain line | **Hired Blade** He charges by the stab. |
+| Something happens, then goes wrong | **Fern Stalker** The patrol sat down on a mossy log. The log stood up. |
 
-- Be concrete: people, animals, things, numbers. "Nineteen swords", not "many blades".
-- It must fit this card and no other. Swap the name: if the line still works, it is too general.
-- It should suit what the card does. Tide Captain sends creatures back, so he sends prisoners home without their boots.
-- Humor is welcome when it comes from people coping with dinosaurs. Tell it with a straight face and never explain it.
-- One or two sentences. Shorter is better, 20 words at most, not counting who says it ✔.
-- Each nation has a voice: Emerald is patient and unseen, Frostfang boasts, Sapphire tells sailors' tales.
-  Iron is dry and official, like an army report. Pale is polite and treats death as a small inconvenience.
-  Ivory puts a price on everything. Skybound talks calmly about falling. Jade is courteous to the point of trouble.
-  Mercenaries talk about contracts, wages and small print.
+Nations differ in what they joke about, not in how hard they are to read: Iron about walls and orders, Emerald about
+hiding, Ivory about money, Pale about being dead, Frostfang about boasting and mead, Sapphire about stealing and the sea,
+Jade about manners and practice, Skybound about falling, mercenaries about pay.
 
-Do not write:
+### Do not write
 
-- **Sayings that only sound wise**: "Nobody orders one. You only choose when to stop holding it."
-- **The two-beat pattern** "X does this. Y does that.": "The falcon looks. The arrow follows."
-- Puns, modern things, "legend says".
-- The rules again, or a promise the card does not keep.
+| Mistake | Example | Better |
+|---|---|---|
+| **A missing step**: the reader has to guess what happened | Cut the Bridge: It had stood for two hundred years and had been inspected that morning. | The enemy army is still on the other side, looking for a boat. |
+| **Needs knowledge**: only works if you know the job or the custom | Double Rations: The cook calls it a reward. The quartermaster calls it Thursday's food. | Nothing wakes up a tired army like a second breakfast. |
+| **A hint instead of a joke** | Colosseum: The front rows are cheaper. The reason is printed on the back of the ticket. | The front row is cheap for a reason. |
+| **A riddle about paperwork, dates or prices** | Hired Blade: He charges extra for Tuesdays. Nobody has asked what happened on a Tuesday. | He charges by the stab. |
+| **Sounds wise, means nothing** | War Tyrannosaur: You do not steer it. You point it. | It goes wherever you want, as long as it wants to go there too. |
+| **Too many details** | Falconer's Eye: The falcon it came from died years ago. The eye still turns to follow mice. | It used to belong to a falcon. It still gets excited about mice. |
 
-| Before | After |
-|---|---|
-| You do not steer it. You point it. | The stable has no door strong enough for it, only a sign asking visitors to walk slowly. |
-| The falcon looks. The arrow follows. | The falcon it came from died years ago. The eye still turns to follow mice. |
-| Nobody orders one. You only choose when to stop holding it. | "Who left the stable gate open?" - Iron Dominion quartermaster, shortly before the victory |
+Also no puns, no modern things, no "legend says".
 
 What other games taught us:
 
-- *Something happened*, from [Magic's favorites](https://magic.wizards.com/en/articles/archive/uncharted-realms/top-20-flavor-text-2013-08-06):
-  Fodder Cannon, "Step 1: Find your cousin. Step 2: Get your cousin in the cannon. Step 3: Find another cousin."
-  The missing step is the joke, and nobody explains it.
-- *Somebody says it*, same list: Sizzle, "Of course you should fight fire with fire. You should fight everything with fire."
+- Lines work when somebody speaks, as in [Magic's favorites](https://magic.wizards.com/en/articles/archive/uncharted-realms/top-20-flavor-text-2013-08-06):
+  Sizzle, "Of course you should fight fire with fire. You should fight everything with fire."
 - [Start from the name or the picture, one idea in few words](https://magic.wizards.com/en/news/making-magic/write-stuff-2002-03-18),
   and write from what that side believes.
 - [Puns, forced jokes and vague lines end up on players' least-liked lists](https://magic.wizards.com/en/news/making-magic/add-text-flavor-2002-03-25).
-- [Hearthstone](https://hearthstone.wiki.gg/wiki/Flavor_text) is nearly always a joke and winks at the player. We stay inside our world.
+- [Hearthstone](https://hearthstone.wiki.gg/wiki/Flavor_text) is nearly always a joke, and an easy one. We do the same, but stay inside our world.
 
 ## Names
 
