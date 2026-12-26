@@ -197,7 +197,7 @@ public static class Buildings
 
 	public static int ATK(GameState game, PlayerType side, Lane lane)
 	{
-		return (game == null || lane == null) ? 0 : Sum<LaneBuilding>(game, side, building => building.ATKIn(lane));
+		return (game == null || lane == null) ? 0 : Sum<LaneBuilding>(game, side, building => building.ATKIn(lane)) + Artifacts.FlagAttack((int)side);
 	}
 
 	public static int DEF(GameState game, PlayerType side, Lane lane)
@@ -212,7 +212,8 @@ public static class Buildings
 
 	public static int DEF(CreatureScript creature)
 	{
-		return DEF(creature.GameInstance, creature.Owner, creature.CurrentLane);
+		int extra = DEF(creature.GameInstance, creature.Owner, creature.CurrentLane);
+		return extra + Artifacts.FlagDefense((int)creature.Owner, creature.BaseDEF + creature.DEFMod + extra);
 	}
 
 	// Castle Moat across from this lane.

@@ -44,6 +44,12 @@ public static class RunWidgets
 		{
 			return found;
 		}
+		// Our own drawings first: art/expedition/draw.py.
+		Sprite own = Resources.Load<Sprite>("Expedition/" + name);
+		if (own != null)
+		{
+			return art[name] = own;
+		}
 		if (atlases == null)
 		{
 			// Copied from the port's own by patches/012-expedition.sh.
@@ -158,15 +164,97 @@ public static class RunWidgets
 	}
 
 	// A small picture that keeps its shape.
-	public static void Icon(Transform parent, string artName, float x, float y, float size)
+	public static Image Icon(Transform parent, string artName, float x, float y, float size)
 	{
 		Sprite sprite = Art(artName);
-		if (sprite != null)
+		if (sprite == null)
 		{
-			Image image = Area(parent, "Icon", x, y, size, size).gameObject.AddComponent<Image>();
-			image.sprite = sprite;
-			image.preserveAspect = true;
-			image.raycastTarget = false;
+			return null;
+		}
+		Image image = Area(parent, "Icon", x, y, size, size).gameObject.AddComponent<Image>();
+		image.sprite = sprite;
+		image.preserveAspect = true;
+		image.raycastTarget = false;
+		return image;
+	}
+
+	// A coin and a number. Red when there isn't enough.
+	public static void Price(Transform parent, int silver, float x, float y, bool affordable)
+	{
+		Panel(parent, "Price", "SilverPlate", x, y, 112f, 42f, Slate, 1.8f).raycastTarget = false;
+		Icon(parent, "Silver", x - 28f, y, 32f);
+		Sign(parent, silver.ToString(), x + 18f, y + 1f, 60f, 32f, 24, affordable ? Color.white : new Color(1f, 0.45f, 0.38f));
+	}
+
+	public static Color RarityColor(ArtifactRarity rarity)
+	{
+		switch (rarity)
+		{
+		case ArtifactRarity.Rare:
+			return new Color(0.98f, 0.74f, 0.2f);
+		case ArtifactRarity.Uncommon:
+			return new Color(0.42f, 0.68f, 0.92f);
+		case ArtifactRarity.Nation:
+			return new Color(0.88f, 0.45f, 0.36f);
+		default:
+			return new Color(0.76f, 0.74f, 0.68f);
+		}
+	}
+
+	// A small round artifact. What it does is written beside it while the pointer is on it.
+	public static Image Badge(Transform parent, Artifact artifact, float x, float y, float size)
+	{
+		Image disc = Panel(parent, "Artifact " + artifact, "Stack_Circle", x, y, size, size, Color.white);
+		disc.color = Color.Lerp(RarityColor(Artifacts.Rarity(artifact)), Color.white, 0.25f);
+		Icon(disc.transform, artifact.ToString(), 0f, 0f, size * 0.74f);
+		RunNotes notes = disc.gameObject.AddComponent<RunNotes>();
+		notes.Text = CardText.Notes(artifact);
+		notes.Size = Vector2.one * size;
+		return disc;
+	}
+
+	// All artifacts of the run in a row that starts at x.
+	public static void Shelf(Transform parent, IEnumerable<Artifact> artifacts, float x, float y, float size)
+	{
+		foreach (Artifact artifact in artifacts)
+		{
+			Badge(parent, artifact, x, y, size);
+			x += size + 6f;
+		}
+	}
+
+	public static readonly Vector2 ArtifactSize = new Vector2(290f, 400f);
+
+	// An artifact big enough to choose: a picture in front of a burst of light, what it does and its story.
+	public static Image ArtifactCard(Transform parent, string name, Artifact artifact, float x, float y, float scale, Action pressed)
+	{
+		ArtifactRarity rarity = Artifacts.Rarity(artifact);
+		Color color = RarityColor(rarity);
+		Image box = Window(parent, name, x, y, ArtifactSize.x, ArtifactSize.y);
+		box.transform.localScale = Vector3.one * scale;
+		Image burst = Icon(box.transform, "Fistogoldcard", 0f, 86f, 176f);
+		if (burst != null)
+		{
+			burst.color = Color.Lerp(color, Color.white, 0.2f);
+			burst.gameObject.AddComponent<RunTurn>();
+		}
+		Icon(box.transform, artifact.ToString(), 0f, 86f, 122f);
+		Sign(box.transform, Artifacts.Name(artifact), 0f, -22f, 236f, 34f, 28, Gold);
+		Sign(box.transform, (rarity == ArtifactRarity.Nation) ? "Your nation's own" : rarity.ToString(), 0f, -47f, 200f, 18f, 15, color);
+		Sign(box.transform, Artifacts.Text(artifact), 0f, -88f, 230f, 58f, 20, Color.white);
+		Text story = Label(box.transform, Artifacts.Flavor(artifact), -3f, -146f, 208f, 48f, 15, new Color(0.62f, 0.77f, 0.81f));
+		story.fontStyle = FontStyle.Italic;
+		return (pressed == null) ? box : Clickable(box, pressed).GetComponent<Image>();
+	}
+
+	// One of the port's own sounds, copied by patches/025-expedition-stops.sh.
+	public static void Play(string sound)
+	{
+		AudioClip clip = Resources.Load<AudioClip>("ExpeditionSounds/" + sound);
+		SLOTAudioManager speaker = SLOTGameSingleton<SLOTAudioManager>.GetInstance();
+		if (clip != null && speaker != null)
+		{
+			speaker.PlayOneShot(clip);
 		}
 	}
 
@@ -315,6 +403,13 @@ public static class RunWidgets
 		corner.transform.localScale = new Vector3(side, 1f, 1f);
 	}
 
+	private static void Badge(Transform card, string artName, float x, float y)
+	{
+		Box(card, "Edge", x, y, 38f, 38f, Ink, true).raycastTarget = false;
+		Box(card, "Disc", x, y, 33f, 33f, Gold, true).raycastTarget = false;
+		Icon(card, artName, x, y, 27f);
+	}
+
 	// A card face, drawn from the card's own data: works for every card, art or no art.
 	public static Image Card(Transform parent, string name, CardItem card, float x, float y, float scale, Action pressed)
 	{
@@ -341,6 +436,19 @@ public static class RunWidgets
 			Icon(root, nation.LandscapeIcon, 80f, 125f, 20f);
 		}
 		bool creature = form.Type == CardType.Creature;
+		RunCard recruit = card.Recruit;
+		bool forged = recruit != null && (recruit.Veteran || !string.IsNullOrEmpty(recruit.Floop));
+		if (forged)
+		{
+			Badge(root, "StopForge", -70f, -8f);
+		}
+		// What it carries for the whole run, on the edge of its picture.
+		float side = 72f;
+		foreach (CardForm worn in new[] { card.Saddled, card.Riveted }.Where(worn => worn != null))
+		{
+			Portrait(root, worn.IconAtlas, worn.SpriteName, 70f, side, 36f);
+			side -= 46f;
+		}
 		Label(root, form.Name + (card.Trained ? " +" : string.Empty), 0f, -39f, 180f, 17f, 15, Color.black);
 		string ability = (creature && !string.IsNullOrEmpty(form.CostDescription)) ? form.CostDescription + "\n" : string.Empty;
 		Label(root, ability + card.Description, 0f, -78f, 180f, 60f, 14, Color.black, TextAnchor.UpperCenter);
@@ -348,7 +456,7 @@ public static class RunWidgets
 		if (creature)
 		{
 			// Attack and defense sit in the bottom corners.
-			Color stat = (card.Trained || card.Saddled != null) ? new Color(0.05f, 0.4f, 0.1f) : Color.black;
+			Color stat = (card.Trained || card.Saddled != null || (recruit != null && recruit.Veteran)) ? new Color(0.05f, 0.4f, 0.1f) : Color.black;
 			Corner(root, light, 1f);
 			Corner(root, light, -1f);
 			Label(root, card.ATK.ToString(), -78f, -123f, 26f, 20f, 17, stat);
@@ -361,7 +469,9 @@ public static class RunWidgets
 		{
 			Icon(root, "UI_Star_Full", (i - (form.Rarity - 1) / 2f) * star, -125f, star);
 		}
-		face.gameObject.AddComponent<RunCardNotes>().Card = card;
+		RunNotes notes = face.gameObject.AddComponent<RunNotes>();
+		notes.Text = CardText.Notes(card);
+		notes.Size = CardSize;
 		if (pressed != null)
 		{
 			Clickable(face, pressed);
@@ -370,25 +480,43 @@ public static class RunWidgets
 	}
 }
 
-// Explains a card's keywords beside it while the pointer is on it.
-public class RunCardNotes : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
+// Explains a card or an artifact beside it while the pointer is on it.
+public class RunNotes : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
 {
-	public CardItem Card;
+	public string Text;
+	public Vector2 Size;
+	public CardItem Enlarge;        // also shows this card, big enough to read
+
+	private const float BIG = 1.15f;
 
 	private RectTransform box;
+	private GameObject big;
 
 	public void OnPointerEnter(PointerEventData pointer)
 	{
 		OnPointerExit(pointer);
 		RectTransform page = (RectTransform)transform.parent;
-		box = CardNotes.Build(page, Card);
+		box = CardNotes.Build(page, Text);
+		Vector2 card = ((RectTransform)transform).anchoredPosition;
+		float width = Size.x * transform.localScale.x;
+		if (Enlarge != null)
+		{
+			width = RunWidgets.CardSize.x * BIG;
+			card = new Vector2(Mathf.Clamp(card.x, -500f, 500f), card.y + (Size.y * transform.localScale.y + RunWidgets.CardSize.y * BIG) / 2f + 12f);
+			Image copy = RunWidgets.Card(page, "Enlarged", Enlarge, card.x, card.y, BIG, null);
+			big = copy.gameObject;
+			foreach (Graphic part in big.GetComponentsInChildren<Graphic>())
+			{
+				part.raycastTarget = false;
+			}
+		}
 		if (box == null)
 		{
 			return;
 		}
-		// On the card's right, or its left near the edge, and always whole on the page.
-		float side = (RunWidgets.CardSize.x * transform.localScale.x + box.rect.width) / 2f + 14f;
-		Vector2 card = ((RectTransform)transform).anchoredPosition;
+		// On its right, or its left near the edge, and always whole on the page.
+		box.SetAsLastSibling();
+		float side = (width + box.rect.width) / 2f + 14f;
 		float high = Mathf.Max(0f, 350f - box.rect.height / 2f);
 		box.anchoredPosition = new Vector2((card.x + side + box.rect.width / 2f < 640f) ? card.x + side : card.x - side, Mathf.Clamp(card.y, -high, high));
 	}
@@ -398,6 +526,54 @@ public class RunCardNotes : MonoBehaviour, IPointerEnterHandler, IPointerExitHan
 		if (box != null)
 		{
 			Destroy(box.gameObject);
+		}
+		if (big != null)
+		{
+			Destroy(big);
+		}
+	}
+
+	private void OnDisable()
+	{
+		OnPointerExit(null);
+	}
+}
+
+// The light behind an artifact turns slowly.
+public class RunTurn : MonoBehaviour
+{
+	private void Update()
+	{
+		transform.Rotate(0f, 0f, -14f * Time.unscaledDeltaTime);
+	}
+}
+
+// Words that float up and fade: "+20" over the Silver.
+public class RunToast : MonoBehaviour
+{
+	public float Rise = 34f;
+	public float Time = 2.4f;
+
+	private float age;
+	private Vector2 start;
+	private CanvasGroup group;
+
+	private void Start()
+	{
+		start = ((RectTransform)transform).anchoredPosition;
+		group = gameObject.AddComponent<CanvasGroup>();
+		group.blocksRaycasts = false;
+	}
+
+	private void Update()
+	{
+		age += UnityEngine.Time.unscaledDeltaTime;
+		float t = age / Time;
+		((RectTransform)transform).anchoredPosition = start + new Vector2(0f, Rise * Mathf.Sin(Mathf.Clamp01(t) * Mathf.PI / 2f));
+		group.alpha = Mathf.Clamp01(3f - 3f * t);
+		if (t >= 1f)
+		{
+			Destroy(gameObject);
 		}
 	}
 }

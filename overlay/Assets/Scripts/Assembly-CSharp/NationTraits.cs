@@ -101,14 +101,40 @@ public static class NationTraits
 	{
 		if (card.Faction == Faction.Corn && card.FloopCost > 1)
 		{
-			card.FloopCost--;
-			card.CostDescription = KFFLocalization.Get("!!CARD_FLOOPCOST").Replace("<cost>", card.FloopCost.ToString());
+			disciplined.Add(card.ID);
+			SetFloopCost(card, card.FloopCost - 1);
 		}
 		string keywords = CardText.Keywords(card);
 		if (keywords.Length > 0)
 		{
 			card.RawDescription += "\n" + keywords;
 		}
+	}
+
+	private static readonly HashSet<string> disciplined = new HashSet<string>();
+
+	private static void SetFloopCost(CardForm card, int cost)
+	{
+		card.FloopCost = cost;
+		card.CostDescription = KFFLocalization.Get("!!CARD_FLOOPCOST").Replace("<cost>", cost.ToString());
+	}
+
+	// Gives a copy of a creature's card the Floop of another creature. Keywords and Discipline stay its own.
+	public static void BorrowFloop(CardForm card, CardForm from)
+	{
+		string mine = CardText.Keywords(card), theirs = CardText.Keywords(from), text = from.RawDescription;
+		if (theirs.Length > 0 && text.EndsWith("\n" + theirs))
+		{
+			text = text.Substring(0, text.Length - theirs.Length - 1);
+		}
+		card.RawDescription = text + ((mine.Length > 0) ? "\n" + mine : string.Empty);
+		card.ScriptName = from.ScriptName;
+		card.ScriptVizName = from.ScriptVizName;
+		card.AbilityType = from.AbilityType;
+		card.BaseVal1 = from.BaseVal1;
+		card.BaseVal2 = from.BaseVal2;
+		int cost = from.FloopCost + (disciplined.Contains(from.ID) ? 1 : 0);
+		SetFloopCost(card, (card.Faction == Faction.Corn && cost > 1) ? cost - 1 : cost);
 	}
 
 	private static bool Is(CreatureScript creature, Faction nation)
@@ -195,6 +221,12 @@ public static class NationTraits
 			Report(attacker, "Colosseum", "x2", ATTACK_UP);
 			damage = Buildings.Arena(damage);
 		}
+		if (ambush > 0 && Artifacts.DoublesAmbush((int)attacker.Owner))
+		{
+			Artifacts.Ambushed((int)attacker.Owner);
+			Report(attacker, "Muddy Boots", "x2", null);
+			damage *= 2;
+		}
 		return damage;
 	}
 
@@ -208,7 +240,7 @@ public static class NationTraits
 			{
 				if (lane != null && Is(lane.GetCreature(), Faction.Plains))
 				{
-					allies += Buildings.WallWeight(lane);
+					allies += Buildings.WallWeight(lane) + Artifacts.ExtraWall((int)creature.Owner, lane.GetCreature());
 				}
 			}
 		}
@@ -271,7 +303,10 @@ public static class NationTraits
 		{
 			return;
 		}
-		creature.GameInstance.UndyingUsed[(int)creature.Owner] = true;
+		if (!Artifacts.SparesUndying((int)creature.Owner))
+		{
+			creature.GameInstance.UndyingUsed[(int)creature.Owner] = true;
+		}
 		creature.Damage = creature.DEF - 1;
 		Report(creature, "Undying", string.Empty, HEALTH_UP);
 	}
@@ -283,10 +318,11 @@ public static class NationTraits
 		{
 			game.DrawCard(attacker.Owner);
 			Report(attacker, "Plunder", "+1 card", POINT_UP);
+			Artifacts.Plundered(game, attacker.Owner);
 		}
 		if (Is(attacker, Faction.Cotton) && attacker.ATK > 0)
 		{
-			int bombs = Bombs(game.DoubleBombs[(int)attacker.Owner]) + Buildings.ExtraBombs(attacker.CurrentLane);
+			int bombs = Bombs(game.DoubleBombs[(int)attacker.Owner]) + Buildings.ExtraBombs(attacker.CurrentLane) + Artifacts.ExtraBombs((int)attacker.Owner);
 			game.DealDamage(!attacker.Owner, bombs);
 			Report(attacker, "Bombing Run", "-" + bombs, null);
 		}

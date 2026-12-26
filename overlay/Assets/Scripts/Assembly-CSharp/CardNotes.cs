@@ -12,6 +12,8 @@ public static class CardText
 	private const string MOUNTED = "A creature with a mount. When the mount is destroyed, its rider fights on with a third of its Attack and Defense.";
 	private const string POISON = "Poisoned creatures take this much Damage each turn, and then the Poison drops by 1.";
 
+	private const string VETERAN = "Two of the same creature, forged into one. It has 60% more Attack and Defense.";
+
 	// "AMBUSH, MOUNTED": the line under a creature's Floop.
 	public static string Keywords(CardForm card)
 	{
@@ -48,6 +50,15 @@ public static class CardText
 		{
 			AddCard(notes, new CardItem(card.Saddled));
 		}
+		if (card.Riveted != null)
+		{
+			AddCard(notes, new CardItem(card.Riveted));
+		}
+		if (card.Recruit != null)
+		{
+			Add(notes, "Veteran", card.Recruit.Veteran ? VETERAN : string.Empty);
+			Add(notes, "Reforged", string.IsNullOrEmpty(card.Recruit.Floop) ? string.Empty : "Has the Floop of " + CardDataManager.Instance.GetCard(card.Recruit.Floop).Name + ".");
+		}
 		foreach (CardItem worn in Gears.WornBy(card))
 		{
 			AddCard(notes, worn);
@@ -56,12 +67,24 @@ public static class CardText
 		Add(notes, "Mount", (form.Steed != Steed.None) ? MOUNT : string.Empty);
 		Add(notes, "Mounted", (form.Mount == Mount.None && (form.RawDescription.Contains("Mounted") || form.RawDescription.Contains("its mount"))) ? MOUNTED : string.Empty);
 		Add(notes, "Poison", (form.Gear == Gear.VenomFang || form.RawDescription.Contains("POISON")) ? POISON : string.Empty);
-		string flavor = Flavor(form);
+		AddFlavor(notes, Flavor(form));
+		return string.Join("\n\n", notes.ToArray());
+	}
+
+	public static string Notes(Artifact artifact)
+	{
+		var notes = new List<string>();
+		Add(notes, Artifacts.Name(artifact), Artifacts.Text(artifact));
+		AddFlavor(notes, Artifacts.Flavor(artifact));
+		return string.Join("\n\n", notes.ToArray());
+	}
+
+	private static void AddFlavor(List<string> notes, string flavor)
+	{
 		if (flavor.Length > 0)
 		{
 			notes.Add("<color=#9FC4CE><i>" + flavor + "</i></color>");
 		}
-		return string.Join("\n\n", notes.ToArray());
 	}
 
 	private static void AddCard(List<string> notes, CardItem card)
@@ -96,8 +119,12 @@ public class CardNotes : MonoBehaviour
 	// Fills a box of the right height. Null when there is nothing to explain.
 	public static RectTransform Build(Transform parent, CardItem card)
 	{
-		string notes = CardText.Notes(card);
-		if (notes.Length == 0)
+		return Build(parent, CardText.Notes(card));
+	}
+
+	public static RectTransform Build(Transform parent, string notes)
+	{
+		if (string.IsNullOrEmpty(notes))
 		{
 			return null;
 		}

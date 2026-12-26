@@ -70,8 +70,10 @@ public class RunBattle : MonoBehaviour
 		GameState game = GameState.Instance;
 		game.ResetFromQuestData(quest, RunRules.PlayerDeck(run), enemy);
 		game.BattleResolver = new Resolver { questData = quest };
-		game.SetHealth(run.MaxHealth, RunRules.EnemyHealth(node));
+		game.SetHealth(run.MaxHealth, RunRules.EnemyHealth(run, node));
 		game.SetHealth(PlayerType.User, run.Health);
+		Artifacts.Begin(run.Artifacts, PlayerType.User);
+		ArtifactBar.Show(host, run.Artifacts);
 		SLOTGameSingleton<SLOTSceneManager>.GetInstance().LoadLevel("LoadingScreen");
 	}
 
@@ -138,6 +140,7 @@ public class RunBattle : MonoBehaviour
 		GlobalFlags.Instance.BattleResult = new BattleResult();
 		RunScreen.OpenOnReturn = true;
 		instance = null;
+		Artifacts.End();
 		Destroy(gameObject);
 	}
 }

@@ -55,7 +55,7 @@ public static class Gears
 				if (creature != null && creature.Data == card)
 				{
 					return ((Mounts.RidingName(creature) == null) ? string.Empty : "\nRiding: " + Mounts.RidingName(creature))
-						+ ((creature.GearCard == null) ? string.Empty : "\nGear: " + creature.GearCard.Form.Name);
+						+ ((creature.GearCard == null || IsRiveted(creature)) ? string.Empty : "\nGear: " + creature.GearCard.Form.Name);
 				}
 			}
 		}
@@ -70,7 +70,7 @@ public static class Gears
 			return new CardItem[0];
 		}
 		return Enumerable.Range(0, 8).Select(i => GameState.Instance.GetCreature(i / 4, i % 4)).Where(creature => creature != null && creature.Data == card)
-			.SelectMany(creature => new[] { creature.SteedCard, creature.GearCard }).Where(worn => worn != null).ToList();
+			.SelectMany(creature => new[] { creature.SteedCard, IsRiveted(creature) ? null : creature.GearCard }).Where(worn => worn != null).ToList();
 	}
 
 	public static void Equip(CreatureScript creature, CardItem gear)
@@ -84,6 +84,26 @@ public static class Gears
 		NationTraits.Report(creature, gear.Form.Name, string.Empty, null);
 	}
 
+	// Gear from the Forge is part of the creature: it is there when the creature arrives and never becomes a card.
+	public static void Arrive(CreatureScript creature)
+	{
+		if (creature.Data.Riveted != null)
+		{
+			creature.GearCard = new CardItem(creature.Data.Riveted);
+			creature.NetUsed = false;
+		}
+	}
+
+	public static bool IsRiveted(CreatureScript creature)
+	{
+		return creature.GearCard != null && creature.GearCard.Form == creature.Data.Riveted && creature.GearCard.Recruit == null;
+	}
+
+	public static string DescribeRivet(CardItem card)
+	{
+		return (card.Riveted == null) ? string.Empty : "\nGear: " + card.Riveted.Name;
+	}
+
 	public static void Drop(CreatureScript creature)
 	{
 		if (creature == null || creature.GearCard == null)
@@ -91,8 +111,12 @@ public static class Gears
 			return;
 		}
 		CardItem gear = creature.GearCard;
+		bool riveted = IsRiveted(creature);
 		creature.GearCard = null;
-		Return(creature, gear);
+		if (!riveted)
+		{
+			Return(creature, gear);
+		}
 	}
 
 	// A card that was on this creature goes back to its owner's hand, or is discarded when that is full.
@@ -112,7 +136,12 @@ public static class Gears
 
 	public static float CritBonus(CreatureScript attacker)
 	{
-		return Has(attacker, Gear.DuelistsLance) ? Math.Min(Share(attacker), MAX_LUCK) : 0f;
+		return (attacker == null || attacker.GearCard == null) ? 0f : CritBonus(attacker.GearCard.Form);
+	}
+
+	public static float CritBonus(CardForm gear)
+	{
+		return (gear != null && gear.Gear == Gear.DuelistsLance) ? Math.Min(gear.BaseVal1 / 100f, MAX_LUCK) : 0f;
 	}
 
 	public static float DodgeBonus(CreatureScript attacker, CreatureScript target)

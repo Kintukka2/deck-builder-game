@@ -326,6 +326,8 @@ public static class BattleBot
 		return info.DeckManager.Inventory.Count + " cards, " + info.Coins + " coins, " + info.Gems + " gems, " + info.GetSelectedDeck().Leader.XP + " xp, quest " + info.GetCurrentQuest().QuestID + ", selected deck " + info.GetSelectedDeck().CardCount();
 	}
 
+	private static readonly HashSet<RunStop> runSeen = new HashSet<RunStop> { RunStop.Battle };
+
 	// One click on the Expedition's screens. False while a fight is on.
 	private static bool RunStep()
 	{
@@ -373,6 +375,38 @@ public static class BattleBot
 			click("Nation " + runNation);
 			shot("Nations-picked");
 			click("Begin");
+			// BOT_RUN_ALL=1: every artifact from the start, and an army of forged cards.
+			if (Env("BOT_RUN_ALL", "") == "1") runSteps.Enqueue(() =>
+			{
+				RunState all = RunState.Current;
+				foreach (Artifact artifact in Enum.GetValues(typeof(Artifact)))
+					if (artifact != Artifact.None && !all.Artifacts.Contains(artifact)) RunRules.Gain(all, artifact);
+				all.Deck.RemoveAll(c => CardDataManager.Instance.GetCard(c.Id).Type != CardType.Creature);
+				string[] ids = all.Deck.Select(c => c.Id).Distinct().ToArray();
+				for (int i = 0; i < all.Deck.Count; i++)
+				{
+					if (i % 3 == 0) all.Deck[i].Veteran = true;
+					if (i % 3 == 1) all.Deck[i].Gear = "Spell_Gear_WarBanner";
+					if (i % 3 == 2) all.Deck[i].Floop = ids.First(id => id != all.Deck[i].Id);
+				}
+				all.Deck.Add(new RunCard("Spell_NC7_ForcedMarch"));
+				all.Deck.Add(new RunCard("Spell_Mount_Raptor"));
+				click("Deck");
+				shot("All-army");
+				click("Back");
+			});
+			// BOT_RUN_AT=Forge: the first step is this kind of stop, with Silver to spend, and the test ends after the second.
+			if (Env("BOT_RUN_AT", "").Length > 0) runSteps.Enqueue(() =>
+			{
+				RunState.Current.Silver = 200;
+				foreach (RunNode node in RunState.Current.Map.Where(n => n.Row <= 1))
+				{
+					node.Stop = (RunStop)Enum.Parse(typeof(RunStop), Env("BOT_RUN_AT", ""));
+					node.Enemy = LandscapeType.None;
+				}
+				click("Deck");
+				click("Back");
+			});
 			// BOT_RUN_LATE=<health>: walks straight to a stable, with that much health left and two mount cards.
 			if (Env("BOT_RUN_LATE", "").Length > 0) runSteps.Enqueue(() =>
 			{
@@ -389,11 +423,85 @@ public static class BattleBot
 			break;
 		case "Map":
 			// Stables, elites and armories first, to see everything.
+			if (Env("BOT_RUN_AT", "").Length > 0 && run.Visited.Count == 2) { Finish("expedition ended: both stops seen"); return true; }
 			if (runFights < 3 || run.Busy) shot("Map");
-			click("Stop " + run.Choices().OrderBy(i => run.Map[i].Stop == RunStop.Stable ? 0 : run.Map[i].Stop == RunStop.Battle ? 2 : 1).First());
+			int next = run.Choices().OrderBy(i => runSeen.Contains(run.Map[i].Stop) ? 2 : run.Map[i].Stop == RunStop.Battle ? 1 : 0).ThenByDescending(i => Ahead(run, i)).First();
+			runSeen.Add(run.Map[next].Stop);
+			click("Stop " + next);
 			if (runFights < 3 || run.Busy) shot("Map-stop");
 			click("Go");
 			break;
+		case "Artifacts":
+		{
+			int before = run.Artifacts.Count;
+			Artifact first = run.Offers[0].Artifacts[0];
+			Wait(1);
+			shot("Artifacts");
+			hover("Take 0");
+			shot("Artifacts-notes");
+			click("Take 0");
+			runSteps.Enqueue(() => Check(run.Artifacts.Count == before + 1 && run.Artifacts.Last() == first, "won " + first));
+			break;
+		}
+		case "Paymaster":
+			shot("Paymaster");
+			if (run.Stock.Count > 0 && run.Silver >= RunRules.ARTIFACT_PRICE)
+			{
+				Artifact buy = run.Stock[1];
+				click("Buy 1");
+				runSteps.Enqueue(() => Check(run.Artifacts.Last() == buy && run.Stock.Count == 0, "bought " + buy + ", Silver left " + run.Silver));
+				shot("Paymaster-sold");
+				break;
+			}
+			if (RunRules.CanDrop(run))
+			{
+				int cards = run.Deck.Count;
+				click("Drop");
+				shot("Drop");
+				click("Card 0");
+				runSteps.Enqueue(() => Check(run.Deck.Count == cards - 1, "dropped a card, Silver left " + run.Silver));
+				break;
+			}
+			click("Leave");
+			runSteps.Enqueue(() => Check(!run.Busy, "left the Paymaster"));
+			break;
+		case "Forge":
+		{
+			shot("Forge");
+			var bench = screen.GetComponentsInChildren<RunNotes>().Where(n => n.name.StartsWith("Card ")).ToList();
+			if (run.Silver < RunRules.FORGE_PRICE) run.Silver = RunRules.FORGE_PRICE;
+			hover(bench[0].name);
+			shot("Forge-hover");
+			// A twin, gear and another creature: whatever this run hasn't tried, by clicking through the bench.
+			List<RunCard> own = run.Deck.OrderBy(card => CardDataManager.Instance.GetCard(card.Id).Type).ThenBy(card => CardDataManager.Instance.GetCard(card.Id).Cost).ThenBy(card => card.Id).ToList();
+			var pairs = own.SelectMany(a => own.Where(b => RunRules.FusionOf(a, b) != Fusion.None).Select(b => new[] { a, b })).ToList();
+			foreach (Fusion kind in new[] { Fusion.Gear, Fusion.Floop, Fusion.Veteran })
+			{
+				RunCard[] pair = pairs.LastOrDefault(p => RunRules.FusionOf(p[0], p[1]) == kind);
+				if (pair == null) continue;
+				click("Card " + own.IndexOf(pair[0]));
+				if (kind == Fusion.Gear) shot("Forge-half");
+				click("Card " + own.IndexOf(pair[1]));
+				shot("Forge-" + kind);
+				if (kind == Fusion.Veteran) continue;
+				click("Second");
+				click("First");
+			}
+			int size = run.Deck.Count;
+			click("Forge it");
+			runSteps.Enqueue(() => Wait(0.1));
+			shot("Forged-start");
+			runSteps.Enqueue(() => Wait(0.1));
+			shot("Forged-crash");
+			runSteps.Enqueue(() => Wait(1.5));
+			shot("Forged");
+			runSteps.Enqueue(() => Check(run.Deck.Count == size - 1 && !run.Busy, "forged " + string.Join(", ", run.Deck.Where(c => c.Veteran || c.Gear != null || c.Floop != null).Select(c => c.ToCard().Form.Name).ToArray())));
+			click("Done");
+			click("Deck");
+			shot("Forge-army");
+			click("Back");
+			break;
+		}
 		case "Offer":
 			shot("Offer-" + run.Here.Stop);
 			hover("Take 0");
@@ -473,6 +581,12 @@ public static class BattleBot
 			break;
 		}
 		return true;
+	}
+
+	// How many kinds of stops not seen yet are ahead of this one.
+	private static int Ahead(RunState run, int stop)
+	{
+		return run.Map[stop].Next.Select(i => (runSeen.Contains(run.Map[i].Stop) ? 0 : 1) + Ahead(run, i)).DefaultIfEmpty(0).Max();
 	}
 
 	// Presses a button of ours after checking that a click there would really reach it.

@@ -137,6 +137,7 @@ public class RaiseFallen : NationFloop
 		risen.GameInstance = game;
 		risen.Fresh = true;
 		lane.Scripts[(int)CardType.Creature] = risen;
+		Gears.Arrive(risen);
 		risen.Damage = risen.DEF - 1;
 		return risen;
 	}
