@@ -26,3 +26,9 @@ Assets/StreamingAssets/Blueprints/db_Creatures.json
 Assets/StreamingAssets/Blueprints/db_Decks.json
 Assets/StreamingAssets/Blueprints/db_Faction.json
 Assets/StreamingAssets/Blueprints/db_Quest.json
+Assets/Scripts/Assembly-CSharp/CardForm.cs
+Assets/Scripts/Assembly-CSharp/CreatureManagerScript.cs
+Assets/Scripts/Assembly-CSharp/Polymorph.cs
+Assets/Scripts/Assembly-CSharp/SwapATKDEFBuilding.cs
+Assets/Scripts/Assembly-CSharp/SwapATKDEFOpponent.cs
+Assets/Scripts/Assembly-CSharp/SwapATKDEFSelf.cs

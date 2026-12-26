@@ -289,7 +289,7 @@ public static class BattleSim
 			{
 				if (!game.LaneHasCreature(side, i)) continue;
 				CreatureScript dead = game.GetCreature(side, i);
-				NationTraits.TryUndying(dead);
+				NationTraits.TrySurvive(dead);
 				if (dead.Health > 0) continue;
 				game.DiscardCard(side, dead.Data);
 				game.RemoveCardFromPlay(side, i, CardType.Creature);

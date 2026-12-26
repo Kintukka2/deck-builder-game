@@ -24,10 +24,13 @@ public static class BoardForecast
 		public int Health;
 		public bool HasAttacked;
 		public bool UndyingUsed;
+		public bool Mounted;
+		public int FallenAttack;        // once the mount or rider is gone
+		public int FallenDefense;
 
 		public bool CanSurviveDeath
 		{
-			get { return Traits && NationTraits.Has(Nation, Faction.Swamp) && !UndyingUsed; }
+			get { return Mounted || (Traits && NationTraits.Has(Nation, Faction.Swamp) && !UndyingUsed); }
 		}
 	}
 
@@ -42,7 +45,10 @@ public static class BoardForecast
 			Attack = item.ATK,
 			Defense = item.DEF,
 			Health = item.DEF,
-			UndyingUsed = game.UndyingUsed[(int)player]
+			UndyingUsed = game.UndyingUsed[(int)player] || item.Form.Mount != Mount.None,
+			Mounted = item.Form.Mount != Mount.None,
+			FallenAttack = Mounts.Survivor(item.Form.Mount, item.ATK),
+			FallenDefense = Mounts.Survivor(item.Form.Mount, item.DEF)
 		};
 		int[] magic = new int[2];
 		magic[(int)player] = -item.Form.DetermineCost(player);
@@ -71,11 +77,12 @@ public static class BoardForecast
 					continue;
 				}
 				board[side, i].Attack = Math.Max(0, board[side, i].Attack + mods[side, i].ATK);
+				board[side, i].FallenAttack = Math.Max(0, board[side, i].FallenAttack + mods[side, i].ATK);
 				board[side, i].Health -= damage[side, i];
 				board[side, i].Defense = Math.Max(board[side, i].Defense, board[side, i].Health);
 				if (board[side, i].Health <= 0 && board[side, i].CanSurviveDeath)
 				{
-					SpendUndying(board, side, i);
+					Survive(board, side, i);
 				}
 				board[side, i].Present = board[side, i].Health > 0;
 			}
@@ -95,7 +102,7 @@ public static class BoardForecast
 
 	public static int BlockingValue(CreatureScript target)
 	{
-		if (asking || !target.CanFloop())
+		if (asking || target.FloopDisabled || !target.CanFloop())
 		{
 			return 0;
 		}
@@ -119,6 +126,7 @@ public static class BoardForecast
 
 	private static Fighter Read(CreatureScript creature)
 	{
+		Mount mount = creature.Data.Form.Mount;
 		return new Fighter
 		{
 			Present = true,
@@ -127,7 +135,10 @@ public static class BoardForecast
 			Defense = creature.DEF,
 			Health = creature.Health,
 			HasAttacked = creature.HasAttacked,
-			UndyingUsed = creature.GameInstance.UndyingUsed[(int)creature.Owner]
+			UndyingUsed = creature.GameInstance.UndyingUsed[(int)creature.Owner] || mount != Mount.None,
+			Mounted = Mounts.Ready(creature),
+			FallenAttack = Math.Max(0, (int)((Mounts.Survivor(mount, creature.Data.ATK) + creature.ATKMod) * creature.ATKFactor)),
+			FallenDefense = Math.Max(1, (int)((Mounts.Survivor(mount, creature.Data.DEF) + creature.DEFMod) * creature.DEFFactor))
 		};
 	}
 
@@ -184,9 +195,16 @@ public static class BoardForecast
 		return Wall(Strike(attacker, attackerAllies, target.Nation), targetAllies);
 	}
 
-	// Undying works once per side, so nobody else there can use it afterwards.
-	private static void SpendUndying(Fighter[,] board, int side, int lane)
+	// The mount falls, or Undying: that works once per side, so nobody else there can use it afterwards.
+	private static void Survive(Fighter[,] board, int side, int lane)
 	{
+		if (board[side, lane].Mounted)
+		{
+			board[side, lane].Mounted = false;
+			board[side, lane].Attack = board[side, lane].FallenAttack;
+			board[side, lane].Health = board[side, lane].Defense = board[side, lane].FallenDefense;
+			return;
+		}
 		board[side, lane].Health = 1;
 		for (int i = 0; i < 4; i++)
 		{
@@ -224,7 +242,7 @@ public static class BoardForecast
 				board[foe, 3 - lane] = target;
 				if (saved)
 				{
-					SpendUndying(board, foe, 3 - lane);
+					Survive(board, foe, 3 - lane);
 				}
 				if (Traits && NationTraits.Has(attacker.Nation, Faction.Sapphire) && !target.Present)
 				{
@@ -276,7 +294,8 @@ public static class BoardForecast
 					continue;
 				}
 				value += Strike(board[side, i], Allies(board, side, i), null) + board[side, i].Health;
-				undying |= board[side, i].CanSurviveDeath;
+				value += board[side, i].Mounted ? board[side, i].FallenAttack + board[side, i].FallenDefense : 0;
+				undying |= !board[side, i].Mounted && board[side, i].CanSurviveDeath;
 				caravan += NationTraits.Has(board[side, i].Nation, Faction.Sand) ? 1 : 0;
 			}
 			if (Traits && caravan >= NationTraits.CARAVAN_SIZE)

@@ -89,6 +89,7 @@ public static class NationCheck
 		}
 		bad += CheckTraits(report);
 		bad += CheckFloops(report);
+		bad += CheckMounts(report);
 		bad += CheckForecast(report);
 		if ((int)Faction.Universal != (int)LandscapeType.None)
 		{
@@ -103,10 +104,10 @@ public static class NationCheck
 		EditorApplication.Exit(bad == 0 ? 0 : 1);
 	}
 
-	private static CreatureScript Put(PlayerType side, int lane, Faction nation, int atk, int def)
+	private static CreatureScript Put(PlayerType side, int lane, Faction nation, int atk, int def, Mount mount = Mount.None)
 	{
 		GameState game = GameState.Instance;
-		var card = new CreatureCard { ID = "check", Name = "check", Faction = nation, BaseATK = atk, BaseDEF = def, Type = CardType.Creature };
+		var card = new CreatureCard { ID = "check", Name = "check", Faction = nation, BaseATK = atk, BaseDEF = def, Type = CardType.Creature, Mount = mount };
 		var c = new CreatureScript { Data = new CardItem(card), Owner = side, GameInstance = game, CurrentLane = game.GetLane(side, lane) };
 		c.CurrentLane.Scripts[0] = c;
 		return c;
@@ -156,6 +157,14 @@ public static class NationCheck
 		game.UndyingUsed[(int)me] = true;
 		check("AI likes a killing blow better once Undying is spent", BoardForecast.Score(game, ai, card, game.GetLane(ai, 2)) > withUndying);
 
+		Put(me, 1, Faction.Corn, 8, 8);
+		int unmounted = BoardForecast.Score(game, ai, card, game.GetLane(ai, 2));
+		CreatureScript mounted = Put(me, 1, Faction.Corn, 8, 8, Mount.Rider);
+		int mountedScore = BoardForecast.Score(game, ai, card, game.GetLane(ai, 2));
+		check("AI expects a rider to get up", mountedScore < unmounted);
+		mounted.TakeDamage(null, 8);
+		check("AI likes a killing blow on the rider better", BoardForecast.Score(game, ai, card, game.GetLane(ai, 2)) > mountedScore);
+
 		// In the port this exact board crashed the game.
 		var blocker = new BlockFloop(); var adjacent = new FloopAdjacent(); var target2 = new BlockFloopTarget();
 		int[] lanes = { 1, 2, 1 };
@@ -170,6 +179,55 @@ public static class NationCheck
 		}
 		blocker.EvaluateAbility();
 		check("floop blockers on both sides don't loop", true);
+		return bad;
+	}
+
+	private static int CheckMounts(StringBuilder report)
+	{
+		int bad = 0;
+		Action<string, bool> check = (what, ok) => { report.AppendLine((ok ? "OK " : "WRONG ") + what); if (!ok) bad++; };
+		GameState game = GameState.Instance;
+		PlayerType me = PlayerType.User;
+		for (int i = 0; i < 4; i++) game.GetLane(me, i).Scripts[0] = null;
+		game.UndyingUsed[(int)me] = false;
+
+		var c = Put(me, 0, Faction.Frostfang, 16, 24, Mount.Rider);
+		c.TakeDamage(null, 23);
+		check("Mounted creature at 1 health is still mounted, 16/24", c.ATK == 16 && c.DEF == 24 && c.Health == 1);
+		c.TakeDamage(null, 100);
+		check("Rider gets up at 5/8 unhurt and keeps its floop", c.ATK == 5 && c.DEF == 8 && c.Health == 8 && !c.FloopDisabled);
+		c.TakeDamage(null, 8);
+		check("Rider dies for good", c.Health == 0);
+
+		c = Put(me, 0, Faction.Sapphire, 2, 7, Mount.Rider);
+		c.ATKMod = 3;
+		c.TakeDamage(null, 7);
+		check("Bonuses carry over to the rider", c.ATK == 4 && c.Health == 2);
+		c = Put(me, 0, Faction.Sapphire, 9, 9, Mount.Rider);
+		c.DEFMod = -9;
+		NationTraits.TrySurvive(c);
+		check("Rider always gets up with 1 health", c.Health == 1);
+
+		c = Put(me, 0, Faction.Swamp, 10, 8, Mount.Beast);
+		c.TakeDamage(null, 8);
+		check("Beast fights on at 5/4 and can't floop", c.ATK == 5 && c.Health == 4 && c.FloopDisabled);
+		c.TakeDamage(null, 8);
+		check("Beast doesn't use Undying", c.Health == 0 && !game.UndyingUsed[(int)me]);
+
+		c = Put(me, 0, Faction.Sapphire, 9, 9, Mount.Rider);
+		new Polymorph().DoResult(c);
+		check("Polymorph leaves 1/1", c.ATK == 1 && c.Health == 1);
+		c.TakeDamage(null, 1);
+		check("A polymorphed creature has no rider", c.Health == 0);
+
+		int riders = 0, beasts = 0;
+		foreach (CardForm card in CardDataManager.Instance.GetCards(CardType.Creature))
+		{
+			if (card.Mount == Mount.Rider) riders++;
+			if (card.Mount == Mount.Beast) beasts++;
+			if (card.Mount != Mount.None && !card.RawDescription.Contains(Mounts.Describe(card.Mount))) check("text on " + card.ID, false);
+		}
+		check("18 cards with riders, 10 with beasts: " + riders + ", " + beasts, riders == 18 && beasts == 10);
 		return bad;
 	}
 
