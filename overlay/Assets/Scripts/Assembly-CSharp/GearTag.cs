@@ -47,6 +47,8 @@ public class GearTag : MonoBehaviour
 		text += (creature.GearCard == null) ? string.Empty : "  " + creature.GearCard.Form.Name;
 		text += (creature.Braced > 0) ? "  Braced" : string.Empty;
 		text += creature.Guarding ? "  On guard" : string.Empty;
+		text += creature.Mourning ? "  Mourning" : string.Empty;
+		text += creature.Evading ? "  Evading" : string.Empty;
 		bool hurt = creature.CantAttack || creature.Poison > 0;
 		text += creature.CantAttack ? "  Stunned" : string.Empty;
 		text += (creature.Poison > 0) ? "  Poison " + creature.Poison : string.Empty;

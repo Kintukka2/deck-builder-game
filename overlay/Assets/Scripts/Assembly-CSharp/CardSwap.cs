@@ -5,7 +5,8 @@ using System.Linq;
 
 // Original cards that our own cards have replaced. The game no longer knows the old ones: they are not loaded, and
 // CardDataManager.GetCard answers with the new card wherever an old name is still written (enemy decks, quests,
-// chests, recipes, saves). The next save then holds the new name. One list per nation as its set is finished.
+// chests, recipes, saves). The next save then holds the new name. Two sets so far: Iron, then Pale, Ivory, Skybound and
+// Jade together. Emerald, Frostfang and Sapphire never had original cards.
 public static class CardSwap
 {
 	private const string PREFIX = "Creature_";
@@ -28,7 +29,7 @@ public static class CardSwap
 		{ "NC3_MarshaloftheWall", "DiamondDan EmbarrassingBard KnightOfObesity" }
 	};
 
-	// Old holiday and Obsidian editions become gold cards.
+	// Old holiday, vampire and Obsidian editions become gold cards.
 	private static readonly Dictionary<string, string> IronSpecials = new Dictionary<string, string>
 	{
 		{ "NC3_FieldSurgeon", "XMAS_BlueSlimey" },
@@ -38,12 +39,98 @@ public static class CardSwap
 		{ "NC3_MarshaloftheWall", "BL_InfiniteFigure" }
 	};
 
-	private static readonly Dictionary<string, string> Replaced = Build();
+	private static readonly Dictionary<string, string> Nations = new Dictionary<string, string>
+	{
+		// Pale Covenant
+		{ "NC4_BonePicker", "GrayEyeBat OrangeSlimey" },
+		{ "NC4_RestlessSquire", "SpikedMaceStump WanderingBaldMan" },
+		{ "NC4_CandleBearer", "BanshePrincess TeethLeaf" },
+		{ "NC4_GraveKnight", "BogBum SnappyDresser" },
+		{ "NC4_Mourner", "GreenMerman" },
+		{ "NC4_BoneRaptor", "Herculeye HotEyeBat" },
+		{ "NC4_CorpseStitcher", "BansheQueen FlySwatter GreenMermaid ManWitch REAL_FlySwatter" },
+		{ "NC4_SkeletalTriceratops", "RecordThug RedEyeling TreeEvil" },
+		{ "NC4_LichAbbot", "BogbansheAngel BogfrogBomb ChestBurster" },
+		{ "NC4_SkeletalStegosaurus", "DarkAngel ExtraordinarySpider SteakChop" },
+		{ "NC4_BoneTyrant", "MaizeWalker PirateBear RainbowBarfer" },
+		{ "NC4_ThePaleKing", "DrDeath Unicyclops" },
+		// Ivory Sultanate
+		{ "NC4_WaterCarrier", "AngelOfSand MsMummy" },
+		{ "NC4_DuneScout", "SandEyeBat SkeletalHand" },
+		{ "NC4_TentGuard", "CactusBall" },
+		{ "NC4_OasisHealer", "AngelOfVanilla LimeSlimey" },
+		{ "NC4_TollCollector", "BeachMum" },
+		{ "NC4_SandstormCaller", "SandSnake" },
+		{ "NC4_HowdahArchers", "MudAngel SandFoot" },
+		{ "NC4_CaravanMaster", "SandJackal WallOfSand" },
+		{ "NC4_CarnotaurLancer", "SandKnight Sandwitch" },
+		{ "NC4_WalkingTower", "Fummy LadyScarab" },
+		{ "NC4_BrachiosaurFortress", "CactusThug SandShark" },
+		{ "NC4_TheGoldenSultan", "LostGolem Pieclops" },
+		// Skybound Order
+		{ "NC4_BombApprentice", "Flufflapillar SoftEyeling" },
+		{ "NC4_CloudMedic", "AngelHeart BlueberryDjini" },
+		{ "NC4_KiteScout", "FairyShepard" },
+		{ "NC4_WingGunner", "CottonEyeBat PapercutTiger REAL_PapercutTiger SnakeMint" },
+		{ "NC4_SmokeFlier", "FatGoat" },
+		{ "NC4_RopeRescuer", "MusicMallard SnuggleTree" },
+		{ "NC4_DiveBomber", "BadRose DogBoy FuriousHen WellDressedWolf" },
+		{ "NC4_PowderMaster", "Cow Pentacutie" },
+		{ "NC4_StormGlider", "Fluffantry HateBird SackOfPain SgtMushroom" },
+		{ "NC4_AirshipGunner", "DrStuffenstein FarmerTom REAL_DrStuffenstein TravelinWizard" },
+		{ "NC4_ThunderPteranodon", "Cottonpult FuriousRooster NiceBird" },
+		{ "NC4_WingCommander", "CottonsaurusRex KingFluff MotherFluffBucket" },
+		// Jade Dynasty
+		{ "NC4_RiceFieldGuard", "BurningBush Cornball" },
+		{ "NC4_TeaMaster", "CornWorm" },
+		{ "NC4_SwiftCourier", "CareCrow" },
+		{ "NC4_RoninDuelist", "ArcherDan HuskerKnight" },
+		{ "NC4_SwordStudent", "CornDog" },
+		{ "NC4_CalmMonk", "CornWall" },
+		{ "NC4_DojoMaster", "CornEyeBat Sludger" },
+		{ "NC4_GallimimusArcher", "CornRonin PatchyThePumpkin" },
+		{ "NC4_BladeDancer", "FieldReaper GhostStalker" },
+		{ "NC4_GlaiveRider", "Cornataur MermaidYellow" },
+		{ "NC4_Grandmaster", "CornLord HuskerGiant" },
+		{ "NC4_JadeShogun", "CaptainTaco LegionOfEarlings" }
+	};
 
-	private static Dictionary<string, string> Build()
+	private static readonly Dictionary<string, string> NationsSpecials = new Dictionary<string, string>
+	{
+		{ "NC4_GraveKnight", "XMAS_SnowSwamp" },
+		{ "NC4_CorpseStitcher", "VampBaldMan XMAS_PeaSoupBarfer" },
+		{ "NC4_SkeletalTriceratops", "WeakVampBaldMan" },
+		{ "NC4_LichAbbot", "HW_GhostlyTree GL_GhostlyTree" },
+		{ "NC4_BoneTyrant", "BL_EyeGuy BL_HeadphoneJerk" },
+		{ "NC4_ThePaleKing", "BL_UselessThrone HW_WizardOfPoo" },
+		{ "NC4_OasisHealer", "XMAS_SnowSand" },
+		{ "NC4_CaravanMaster", "XMAS_WallOfChocolate" },
+		{ "NC4_WalkingTower", "HW_GiantMummyHand GL_GiantMummyHand" },
+		{ "NC4_BrachiosaurFortress", "BL_SandasaurusRex HW_BlackCat" },
+		{ "NC4_TheGoldenSultan", "BL_GreenPartyOgre VampCactus" },
+		{ "NC4_WingGunner", "XMAS_SnowBall" },
+		{ "NC4_SmokeFlier", "XMAS_SnowCotton" },
+		{ "NC4_DiveBomber", "WeakVampMarshmallow" },
+		{ "NC4_PowderMaster", "VampMarshmallow" },
+		{ "NC4_AirshipGunner", "HW_LtMushroom GL_LtMushroom" },
+		{ "NC4_ThunderPteranodon", "BL_Fatapillar HW_GhostBull" },
+		{ "NC4_WingCommander", "BL_AppleBully BL_NicelandsCutie" },
+		{ "NC4_CalmMonk", "XMAS_SnowCorn" },
+		{ "NC4_DojoMaster", "VampCorn XMAS_CowPurple" },
+		{ "NC4_GallimimusArcher", "WeakVampCorn" },
+		{ "NC4_BladeDancer", "HW_GhostSludger GL_GhostSludger" },
+		{ "NC4_Grandmaster", "BL_PointyYellowGnome HW_TreeOfUgliness" },
+		{ "NC4_JadeShogun", "BL_LogKnight BL_SunKing" }
+	};
+
+	private static readonly Dictionary<string, string> OldIron = Build(Iron, IronSpecials);
+	private static readonly Dictionary<string, string> OldNations = Build(Nations, NationsSpecials);
+	private static readonly Dictionary<string, string> Replaced = OldIron.Concat(OldNations).ToDictionary(row => row.Key, row => row.Value);
+
+	private static Dictionary<string, string> Build(Dictionary<string, string> cards, Dictionary<string, string> specials)
 	{
 		var all = new Dictionary<string, string>();
-		foreach (KeyValuePair<string, string> row in Iron)
+		foreach (KeyValuePair<string, string> row in cards)
 		{
 			foreach (string old in row.Value.Split(' '))
 			{
@@ -51,7 +138,7 @@ public static class CardSwap
 				all.Add(GOLD + old, GOLD + row.Key);
 			}
 		}
-		foreach (KeyValuePair<string, string> row in IronSpecials)
+		foreach (KeyValuePair<string, string> row in specials)
 		{
 			foreach (string old in row.Value.Split(' '))
 			{
@@ -100,12 +187,18 @@ public static class CardSwap
 		}
 	}
 
-	// The game's own backup is renewed at every start. This one is made once, before any old card in a save is replaced,
-	// and never touched again.
+	// The game's own backup is renewed at every start. These are made once each, before any old card of that set in a
+	// save is replaced, and never touched again.
 	public static void KeepOldSave(string path, string contents)
 	{
-		string copy = Path.Combine(Path.GetDirectoryName(path), "game.before-new-cards.json");
-		if (!string.IsNullOrEmpty(contents) && !File.Exists(copy) && File.Exists(path) && Replaced.Keys.Any(id => contents.Contains("\"" + id + "\"")))
+		KeepOldSave(path, contents, OldIron, "game.before-new-cards.json");
+		KeepOldSave(path, contents, OldNations, "game.before-nations.json");
+	}
+
+	private static void KeepOldSave(string path, string contents, Dictionary<string, string> old, string name)
+	{
+		string copy = Path.Combine(Path.GetDirectoryName(path), name);
+		if (!string.IsNullOrEmpty(contents) && !File.Exists(copy) && File.Exists(path) && old.Keys.Any(id => contents.Contains("\"" + id + "\"")))
 		{
 			File.Copy(path, copy);
 		}

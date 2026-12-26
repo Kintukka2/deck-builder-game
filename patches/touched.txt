@@ -57,3 +57,7 @@ Assets/Scene/_hirez/Scenes/AdventureTime.unity
 Assets/Scripts/Assembly-CSharp/CWDeckCard.cs
 Assets/Scripts/Assembly-CSharp/FusionManager.cs
 Assets/Scripts/Assembly-CSharp/PlayerDeckManager.cs
+Assets/Scripts/Assembly-CSharp/CWBranchSummonCam.cs
+Assets/Scripts/Assembly-CSharp/CWLootingSequenceTrigger.cs
+Assets/Scripts/Assembly-CSharp/CWLootingSequencer.cs
+Assets/Scripts/Assembly-CSharp/CWiTweenVantageCam.cs

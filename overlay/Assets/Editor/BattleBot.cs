@@ -106,6 +106,7 @@ public static class BattleBot
 		int n;
 		bag.TryGetValue(key, out n);
 		bag[key] = n + 1;
+		if (n == 0) Note("ERROR " + message.Split('\n')[0]);
 	}
 
 	private static void Note(string text)
@@ -135,6 +136,37 @@ public static class BattleBot
 	}
 
 	private static void Wait(double seconds) { stepAt = EditorApplication.timeSinceStartup + seconds; }
+
+	// BOT_ZOOM=all puts each of the player's cards in the hand by itself and takes a picture of it.
+	private static bool ZoomAll(BattlePhase phase)
+	{
+		if (Env("BOT_ZOOM", "") != "all" || phase != BattlePhase.P1Setup) return false;
+		string[] ids = Env("BOT_PLAYER_CARDS", "").Split(',');
+		if (zoomStep == ids.Length * 3) { Finish("every card pictured"); return true; }
+		if (zoomStep % 3 == 0)
+		{
+			foreach (CardItem old in GameState.Instance.GetHand(PlayerType.User).ToArray()) GameState.Instance.RemoveCardFromHand(PlayerType.User, old);
+			GameState.Instance.PlaceCardInHand(PlayerType.User, new CardItem(CardDataManager.Instance.GetCard(ids[zoomStep / 3])));
+			zoomStep++;
+			Wait(0.4);
+			return true;
+		}
+		CWTBTapToBringForward card = UnityEngine.Object.FindObjectsByType<CWTBTapToBringForward>(FindObjectsSortMode.None).FirstOrDefault(c => c.card != null && c.card.Form.ID == ids[zoomStep / 3]);
+		if (card == null) { Finish("not in hand: " + ids[zoomStep / 3]); return true; }
+		if (zoomStep % 3 == 1) card.PlayZoomTween(true);
+		else
+		{
+			// The panel fills itself in when it opens, so it has to be closed before the next card.
+			GameObject panel = PanelManagerBattle.GetInstance().zoomCard;
+			if (!panel.GetComponentsInChildren<UILabel>().Any(l => l.text.Contains(card.card.Form.Name))) { Finish("the enlarged card is not " + card.card.Form.Name); return true; }
+			Shot("card-" + card.card.Form.Name);
+			card.PlayZoomTween(false);
+			panel.SetActive(false);
+		}
+		Wait(zoomStep % 3 == 1 ? 0.8 : 0.4);
+		zoomStep++;
+		return true;
+	}
 
 	// Pictures of the enlarged card in hand and its notes.
 	private static bool ZoomStep(BattlePhase phase)
@@ -215,7 +247,7 @@ public static class BattleBot
 		if (magic > 0 && GameState.Instance.CurrentMagicPoints < magic) GameState.Instance.CurrentMagicPoints = magic;
 		if (PickDiscard()) return;
 		if (flooping) { ContinueFloop(phase); return; }
-		if (ZoomStep(phase) || TapStep(phase)) return;
+		if (ZoomAll(phase) || ZoomStep(phase) || TapStep(phase)) return;
 		if (phase == BattlePhase.P1Setup) PlayerTurn(phaseMgr);
 		else if (phase == BattlePhase.LootAfterP1Battle || phase == BattlePhase.LootAfterP2Battle) OpenChest();
 		else if (phase == BattlePhase.OutOfCards) Finish("player ran out of cards");
@@ -247,7 +279,7 @@ public static class BattleBot
 		// Skip the cutscene that plays before a quest's first win.
 		if (quest.NisPreLaunch != null) typeof(QuestData).GetProperty("NisPreLaunch").SetValue(quest, null, null);
 		PlayerInfoScript saved = PlayerInfoScript.GetInstance();
-		Note("save at the menu: " + saved.DeckManager.CardCount() + " cards, box " + saved.MaxInventory + ", " + saved.Coins + " coins, " + saved.Gems + " gems, own Iron cards: " + string.Join(" ", saved.DeckManager.Inventory.Where(c => c.Form.ID.Contains("NC3_")).Select(c => c.Form.ID.Replace("Creature_", string.Empty)).ToArray()));
+		Note("save at the menu: " + saved.DeckManager.CardCount() + " cards, box " + saved.MaxInventory + ", " + saved.Coins + " coins, " + saved.Gems + " gems, own nation cards: " + string.Join(" ", saved.DeckManager.Inventory.Where(c => c.Form.ID.Contains("NC3_") || c.Form.ID.Contains("NC4_")).Select(c => c.Form.ID.Replace("Creature_", string.Empty)).ToArray()));
 		Shot("menu");
 		if (runNation.Length > 0)
 		{
@@ -838,7 +870,7 @@ public static class BattleBot
 	// Batch mode has no Game window, so draw every active camera into a texture in depth order.
 	private static void Shot(string name)
 	{
-		if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null || shots >= (runNation.Length > 0 ? 60 : 30)) return;
+		if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null || shots >= (runNation.Length > 0 || Env("BOT_ZOOM", "") == "all" ? 60 : 30)) return;
 		var rt = new RenderTexture(1280, 720, 24);
 		foreach (Camera cam in Camera.allCameras.Where(c => c.targetTexture == null).OrderBy(c => c.depth))
 		{

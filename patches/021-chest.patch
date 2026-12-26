@@ -1,0 +1,63 @@
+diff --git a/Assets/Scripts/Assembly-CSharp/CWBranchSummonCam.cs b/Assets/Scripts/Assembly-CSharp/CWBranchSummonCam.cs
+--- a/Assets/Scripts/Assembly-CSharp/CWBranchSummonCam.cs
++++ b/Assets/Scripts/Assembly-CSharp/CWBranchSummonCam.cs
+@@ -16,7 +16,13 @@ public class CWBranchSummonCam : MonoBehaviour
+ 
+ 	private void OnClick()
+ 	{
+-		if (phaseMgr.prevPhase == BattlePhase.P1SetupActionRareCard || phaseMgr.prevPhase == BattlePhase.P2SetupActionRareCard)
++		bool rare = phaseMgr.prevPhase == BattlePhase.P1SetupActionRareCard || phaseMgr.prevPhase == BattlePhase.P2SetupActionRareCard;
++		// Also called when a creature is tapped to read its card.
++		if ((rare || !phaseMgr.alreadySummonedCard.Contains(phaseMgr.currentCardID)) && !vantageCam.IsSummoning(player))
++		{
++			return;
++		}
++		if (rare)
+ 		{
+ 			vantageCam.CreatureSpawnCamera(player);
+ 			SetTweenState(true);
+diff --git a/Assets/Scripts/Assembly-CSharp/CWLootingSequenceTrigger.cs b/Assets/Scripts/Assembly-CSharp/CWLootingSequenceTrigger.cs
+--- a/Assets/Scripts/Assembly-CSharp/CWLootingSequenceTrigger.cs
++++ b/Assets/Scripts/Assembly-CSharp/CWLootingSequenceTrigger.cs
+@@ -25,6 +25,11 @@ public class CWLootingSequenceTrigger : MonoBehaviour
+ 
+ 	private void OnClick()
+ 	{
++		BattlePhase phase = BattlePhaseManager.GetInstance().Phase;
++		if (phase != BattlePhase.LootAfterP1Battle && phase != BattlePhase.LootAfterP2Battle)
++		{
++			return;
++		}
+ 		bool flag;
+ 		lock (this)
+ 		{
+diff --git a/Assets/Scripts/Assembly-CSharp/CWLootingSequencer.cs b/Assets/Scripts/Assembly-CSharp/CWLootingSequencer.cs
+--- a/Assets/Scripts/Assembly-CSharp/CWLootingSequencer.cs
++++ b/Assets/Scripts/Assembly-CSharp/CWLootingSequencer.cs
+@@ -47,6 +47,11 @@ public class CWLootingSequencer : MonoBehaviour
+ 
+ 	public void PlayLootingSequence()
+ 	{
++		// A chest tapped very early has already moved the game on; a second time would skip a turn.
++		if (chestLanes.Count == 0)
++		{
++			return;
++		}
+ 		if (playedChest.Count == chestLanes.Count)
+ 		{
+ 			if (LootInBattle)
+diff --git a/Assets/Scripts/Assembly-CSharp/CWiTweenVantageCam.cs b/Assets/Scripts/Assembly-CSharp/CWiTweenVantageCam.cs
+--- a/Assets/Scripts/Assembly-CSharp/CWiTweenVantageCam.cs
++++ b/Assets/Scripts/Assembly-CSharp/CWiTweenVantageCam.cs
+@@ -102,6 +102,11 @@ public class CWiTweenVantageCam : MonoBehaviour
+ 		iTween.MoveTo(gameCameraTarget, iTween.Hash("position", position, "time", time));
+ 	}
+ 
++	public bool IsSummoning(PlayerType player)
++	{
++		return GetSummoningCard(player) != null;
++	}
++
+ 	private CardScript GetSummoningCard(PlayerType player)
+ 	{
+ 		for (int i = 0; i < 4; i++)

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Flavor text of the new cards, shown beside an enlarged card (CardNotes.cs). How to write it: docs/card-text.md.
+# The cards of 020-nations.sh carry theirs with them.
 # Safe to run repeatedly. Usage: 015-flavor.sh <project-dir>
 set -euo pipefail
 NAMES="${1:?usage: $0 <project-dir>}/Assets/Resources/languages/EN_Names.bytes"

@@ -1,0 +1,50 @@
+diff --git a/Assets/Scripts/Assembly-CSharp/CreatureScript.cs b/Assets/Scripts/Assembly-CSharp/CreatureScript.cs
+--- a/Assets/Scripts/Assembly-CSharp/CreatureScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/CreatureScript.cs
+@@ -42,11 +42,15 @@ public class CreatureScript : CardScript
+ 
+ 	public int Poison { get; set; }
+ 
+-	// Both last until its owner's next turn starts. See Formation.
++	// These last until its owner's next turn starts. See Formation.
+ 	public int Braced { get; set; }
+ 
+ 	public bool Guarding { get; set; }
+ 
++	public bool Mourning { get; set; }
++
++	public bool Evading { get; set; }
++
+ 	public int BaseATK
+ 	{
+ 		get { return Mounts.BaseATK(this); }
+diff --git a/Assets/Scripts/Assembly-CSharp/GameState.cs b/Assets/Scripts/Assembly-CSharp/GameState.cs
+--- a/Assets/Scripts/Assembly-CSharp/GameState.cs
++++ b/Assets/Scripts/Assembly-CSharp/GameState.cs
+@@ -96,6 +96,9 @@ public class GameState
+ 	// A Banner Knight has doubled the Shield Wall of this side until its next turn starts.
+ 	public bool[] DoubleWall = new bool[2];
+ 
++	// A Powder Master has doubled the Bombing Runs of this side until its next turn starts.
++	public bool[] DoubleBombs = new bool[2];
++
+ 	private LandscapeType[] OverrideLandscapes = new LandscapeType[2]
+ 	{
+ 		LandscapeType.None,
+@@ -458,6 +461,7 @@ public class GameState
+ 			Attacked[i] = false;
+ 			UndyingUsed[i] = false;
+ 			DoubleWall[i] = false;
++			DoubleBombs[i] = false;
+ 			DiscardPiles[i].Clear();
+ 			OverrideLandscapes[i] = LandscapeType.None;
+ 			Discounts[i].Clear();
+@@ -915,7 +919,7 @@ public class GameState
+ 				NationTraits.TrySurvive(creature);
+ 				if (creature.Health <= 0 && !creature.MarkedForDeath)
+ 				{
+-					DiscardCard(i, creature.Data);
++					Formation.Bury(this, creature);
+ 					phaseMgr = BattlePhaseManager.GetInstance();
+ 					if (phaseMgr.Phase != BattlePhase.P1Battle && phaseMgr.Phase != BattlePhase.P2Battle)
+ 					{
