@@ -54,3 +54,4 @@ Assets/Scripts/Assembly-CSharp/CWHandCardZoom.cs
 Assets/Scripts/Assembly-CSharp/CWDeckZoom.cs
 Assets/Scene/_hirez/Scenes/BattleScene.unity
 Assets/Scene/_hirez/Scenes/AdventureTime.unity
+Assets/Scripts/Assembly-CSharp/CWDeckCard.cs

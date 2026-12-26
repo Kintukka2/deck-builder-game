@@ -1,0 +1,55 @@
+diff --git a/Assets/Scripts/Assembly-CSharp/CWDeckCard.cs b/Assets/Scripts/Assembly-CSharp/CWDeckCard.cs
+--- a/Assets/Scripts/Assembly-CSharp/CWDeckCard.cs
++++ b/Assets/Scripts/Assembly-CSharp/CWDeckCard.cs
+@@ -193,6 +193,7 @@ public class CWDeckCard : MonoBehaviour
+ 					color2 = Color.Lerp(factionColor, Color.white, 0.5f);
+ 				}
+ 				uISprite.color = ((!isGray) ? color2 : color);
++				if (uISprite.name == "BG_Type") CardStrip.Fit(uISprite);
+ 			}
+ 		}
+ 	}
+diff --git a/Assets/Scripts/Assembly-CSharp/DailyGiftController.cs b/Assets/Scripts/Assembly-CSharp/DailyGiftController.cs
+--- a/Assets/Scripts/Assembly-CSharp/DailyGiftController.cs
++++ b/Assets/Scripts/Assembly-CSharp/DailyGiftController.cs
+@@ -284,6 +284,7 @@ public class DailyGiftController : MonoBehaviour
+ 			case "BG_Name":
+ 			case "BG_Type":
+ 			{
++				if (uISprite.name == "BG_Type") CardStrip.Fit(uISprite);
+ 				uISprite.enabled = true;
+ 				Color color = Color.Lerp(factionColor, Color.white, 0.5f);
+ 				uISprite.color = color;
+diff --git a/Assets/Scripts/Assembly-CSharp/GatchaRevealScript.cs b/Assets/Scripts/Assembly-CSharp/GatchaRevealScript.cs
+--- a/Assets/Scripts/Assembly-CSharp/GatchaRevealScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/GatchaRevealScript.cs
+@@ -288,6 +288,7 @@ public class GatchaRevealScript : MonoBehaviour
+ 			case "BG_Name":
+ 			case "BG_Type":
+ 			{
++				if (uISprite.name == "BG_Type") CardStrip.Fit(uISprite);
+ 				uISprite.enabled = true;
+ 				Color color = Color.Lerp(factionColor, Color.white, 0.5f);
+ 				uISprite.color = color;
+diff --git a/Assets/Scripts/Assembly-CSharp/PanelManagerBattle.cs b/Assets/Scripts/Assembly-CSharp/PanelManagerBattle.cs
+--- a/Assets/Scripts/Assembly-CSharp/PanelManagerBattle.cs
++++ b/Assets/Scripts/Assembly-CSharp/PanelManagerBattle.cs
+@@ -190,6 +190,7 @@ public class PanelManagerBattle : MonoBehaviour
+ 			case "BG_Name":
+ 			case "BG_Type":
+ 			{
++				if (uISprite.name == "BG_Type") CardStrip.Fit(uISprite);
+ 				Color color2 = Color.Lerp(factionColor, Color.white, 0.5f);
+ 				uISprite.color = color2;
+ 				break;
+diff --git a/Assets/Scripts/Assembly-CSharp/PanelManagerDeck.cs b/Assets/Scripts/Assembly-CSharp/PanelManagerDeck.cs
+--- a/Assets/Scripts/Assembly-CSharp/PanelManagerDeck.cs
++++ b/Assets/Scripts/Assembly-CSharp/PanelManagerDeck.cs
+@@ -76,6 +76,7 @@ public class PanelManagerDeck : MonoBehaviour
+ 			case "BG_Name":
+ 			case "BG_Type":
+ 			{
++				if (uISprite.name == "BG_Type") CardStrip.Fit(uISprite);
+ 				Color color2 = Color.Lerp(factionColor, Color.white, 0.5f);
+ 				uISprite.color = color2;
+ 				break;
