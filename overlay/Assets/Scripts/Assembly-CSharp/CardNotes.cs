@@ -40,6 +40,10 @@ public static class CardText
 			}
 			Add(notes, "Mounted", Mounts.Describe(form.Mount));
 		}
+		if (form.Type == CardType.Building && NationTraits.Name(form.Faction).Length > 0 && (form.RawDescription.Contains(NationTraits.Name(form.Faction)) || form.ScriptName == "HuntersBlind"))
+		{
+			Add(notes, NationTraits.Name(form.Faction), NationTraits.Rule(form.Faction));
+		}
 		if (card.Saddled != null)
 		{
 			AddCard(notes, new CardItem(card.Saddled));
@@ -51,7 +55,7 @@ public static class CardText
 		Add(notes, "Gear", (form.Gear != Gear.None) ? GEAR : string.Empty);
 		Add(notes, "Mount", (form.Steed != Steed.None) ? MOUNT : string.Empty);
 		Add(notes, "Mounted", (form.Mount == Mount.None && (form.RawDescription.Contains("Mounted") || form.RawDescription.Contains("its mount"))) ? MOUNTED : string.Empty);
-		Add(notes, "Poison", (form.Gear == Gear.VenomFang) ? POISON : string.Empty);
+		Add(notes, "Poison", (form.Gear == Gear.VenomFang || form.RawDescription.Contains("POISON")) ? POISON : string.Empty);
 		string flavor = Flavor(form);
 		if (flavor.Length > 0)
 		{

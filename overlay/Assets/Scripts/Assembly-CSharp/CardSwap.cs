@@ -5,8 +5,8 @@ using System.Linq;
 
 // Original cards that our own cards have replaced. The game no longer knows the old ones: they are not loaded, and
 // CardDataManager.GetCard answers with the new card wherever an old name is still written (enemy decks, quests,
-// chests, recipes, saves). The next save then holds the new name. Three sets so far: Iron, then Pale, Ivory, Skybound and
-// Jade together, then the mercenaries. Emerald, Frostfang and Sapphire never had original cards.
+// chests, recipes, saves). The next save then holds the new name. Four sets so far: Iron, then Pale, Ivory, Skybound and
+// Jade together, then the mercenaries, then the buildings. Emerald, Frostfang and Sapphire never had original cards.
 public static class CardSwap
 {
 	private const string PREFIX = "Creature_";
@@ -149,10 +149,26 @@ public static class CardSwap
 		{ "NC5_UnpaidTyrannosaur", "XMAS_Paladim GL_BrainGooey" }
 	};
 
+	// All of them become buildings any army can use, so every deck stays playable.
+	private static readonly Dictionary<string, string> Houses = new Dictionary<string, string>
+	{
+		{ "NC6_Palisade", "BlueCastle ElfTeePee Pyramidia Sphinx XMAS_FruitCake" },
+		{ "NC6_Smithy", "RedDome RedCastle RedParthenon SiloOfTruth" },
+		{ "NC6_Barracks", "SandCastle GhostCastle CaveOfSolitude XMAS_CandyIgloo" },
+		{ "NC6_FieldHospital", "NicelandsTower ComfyCave SandPyramid" },
+		{ "NC6_BallistaTower", "PalaceOfBone SpiritTower" },
+		{ "NC6_CastleMoat", "ShadowPyramid" },
+		{ "NC6_TrainingYard", "Stonehenge SchoolHouse HauntedWindmill" },
+		{ "NC6_RansomOffice", "Mausoleum PuffyCastle" },
+		{ "NC2_RaptorRoost", "SunPyramid" },
+		{ "NC2_BoneCairn", "Obelisx Autoplucker" }
+	};
+
 	private static readonly Dictionary<string, string> OldIron = Build(Iron, IronSpecials);
 	private static readonly Dictionary<string, string> OldNations = Build(Nations, NationsSpecials);
 	private static readonly Dictionary<string, string> OldMercenaries = Build(Mercenaries, MercenariesSpecials);
-	private static readonly Dictionary<string, string> Replaced = OldIron.Concat(OldNations).Concat(OldMercenaries).ToDictionary(row => row.Key, row => row.Value);
+	private static readonly Dictionary<string, string> OldBuildings = Houses.SelectMany(row => row.Value.Split(' ').Select(old => new[] { "Building_" + old, "Building_" + row.Key })).ToDictionary(pair => pair[0], pair => pair[1]);
+	private static readonly Dictionary<string, string> Replaced = OldIron.Concat(OldNations).Concat(OldMercenaries).Concat(OldBuildings).ToDictionary(row => row.Key, row => row.Value);
 
 	private static Dictionary<string, string> Build(Dictionary<string, string> cards, Dictionary<string, string> specials)
 	{
@@ -187,7 +203,7 @@ public static class CardSwap
 	}
 
 	// Two old cards can have become the same new one, which may put too many copies in a deck. The extra ones become
-	// another new card of the same nation and quality, as close in cost as possible.
+	// another new card of the same kind, nation and quality, as close in cost as possible.
 	public static void Settle(IEnumerable<Deck> decks)
 	{
 		int most = ParametersManager.Instance.Max_Duplicates_In_Deck;
@@ -203,7 +219,7 @@ public static class CardSwap
 				fresh = fresh ?? Replaced.Values.Distinct().Select(id => CardDataManager.Instance.GetCard(id, false)).Where(form => form != null).ToList();
 				foreach (CardItem extra in copies.Skip(most).ToList())
 				{
-					CardForm other = fresh.Where(form => form.Faction == copies.Key.Faction && form.Quality == copies.Key.Quality && deck.GetCards().Count(card => card.Form == form) < most)
+					CardForm other = fresh.Where(form => form.Type == copies.Key.Type && form.Faction == copies.Key.Faction && form.Quality == copies.Key.Quality && deck.GetCards().Count(card => card.Form == form) < most)
 						.OrderBy(form => Math.Abs(form.Cost - copies.Key.Cost)).ThenBy(form => form.ID, StringComparer.Ordinal).FirstOrDefault();
 					if (other != null)
 					{
@@ -221,6 +237,7 @@ public static class CardSwap
 		KeepOldSave(path, contents, OldIron, "game.before-new-cards.json");
 		KeepOldSave(path, contents, OldNations, "game.before-nations.json");
 		KeepOldSave(path, contents, OldMercenaries, "game.before-mercenaries.json");
+		KeepOldSave(path, contents, OldBuildings, "game.before-buildings.json");
 	}
 
 	private static void KeepOldSave(string path, string contents, Dictionary<string, string> old, string name)

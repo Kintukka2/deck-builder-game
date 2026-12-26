@@ -273,7 +273,7 @@ public static class RunRules
 		{
 			int roll = random.Next(100);
 			int tier = (roll < rare) ? 2 : ((roll < rare + uncommon) ? 1 : 0);
-			IEnumerable<CardForm> pool = (random.Next(100) < OWN_NATION) ? Creatures(run.Nation) : Others();
+			IEnumerable<CardForm> pool = (random.Next(100) < OWN_NATION) ? Own(run.Nation) : Others();
 			List<CardForm> fits = pool.Where(c => Tier(c) == tier && !offer.Cards.Contains(c.ID)).ToList();
 			if (fits.Count == 0)
 			{
@@ -302,6 +302,12 @@ public static class RunRules
 	private static IEnumerable<CardForm> Creatures(LandscapeType nation)
 	{
 		return CardDataManager.Instance.GetCards(CardType.Creature).Where(c => (int)c.Faction == (int)nation && c.Quality == Quality.Standard && c.Cost > 0).OrderBy(c => c.ID, StringComparer.Ordinal);
+	}
+
+	// What a nation's soldiers find on the road: creatures, and now and then a building that only stands on their land.
+	private static IEnumerable<CardForm> Own(LandscapeType nation)
+	{
+		return Creatures(nation).Concat(CardDataManager.Instance.GetCards(CardType.Building).Where(c => (int)c.Faction == (int)nation).OrderBy(c => c.ID, StringComparer.Ordinal));
 	}
 
 	// Cards any nation can use: mercenaries, spells, gear and buildings.
@@ -357,7 +363,7 @@ public static class RunRules
 		}
 		while (ids.Count < size)
 		{
-			IEnumerable<CardForm> pool = (random.Next(100) < OWN_NATION) ? Creatures(chest.Nation) : Others();
+			IEnumerable<CardForm> pool = (random.Next(100) < OWN_NATION) ? Own(chest.Nation) : Others();
 			int tier = (random.Next(100) < UNCOMMON) ? 1 : 0;
 			List<CardForm> fits = pool.Where(c => Tier(c) == tier && !ids.Contains(c.ID)).ToList();
 			if (fits.Count > 0)

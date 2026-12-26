@@ -1,0 +1,136 @@
+--- a/Assets/Scripts/Assembly-CSharp/CardDataManager.cs
++++ b/Assets/Scripts/Assembly-CSharp/CardDataManager.cs
+@@ -119,6 +119,10 @@
+ 		Dictionary<string, object>[] array2 = data4;
+ 		foreach (Dictionary<string, object> dict2 in array2)
+ 		{
++			if (CardSwap.IsReplaced(TFUtils.LoadString(dict2, "ID")))
++			{
++				continue;
++			}
+ 			BuildingCard CurrentCard2 = new BuildingCard();
+ 			FillCardData(dict2, CurrentCard2);
+ 			CurrentCard2.ObjectName = TFUtils.LoadString(dict2, "ObjectName");
+--- a/Assets/Scripts/Assembly-CSharp/CardScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/CardScript.cs
+@@ -177,7 +177,7 @@
+ 
+ 	public int DetermineFloopCost()
+ 	{
+-		int num = GameInstance.GetFloopCostMod(Owner) + CurrentLane.FloopMod;
++		int num = GameInstance.GetFloopCostMod(Owner) + CurrentLane.FloopMod - Buildings.FloopDiscount(this);
+ 		int num2 = Data.Form.FloopCost + num;
+ 		int flatFloopCost = GameInstance.GetFlatFloopCost(Owner);
+ 		if (flatFloopCost >= 0)
+@@ -209,6 +209,10 @@
+ 			{
+ 				return false;
+ 			}
++			if (Buildings.KeepsOut(lane2, card))
++			{
++				return false;
++			}
+ 		}
+ 		if (card.Faction == Faction.Universal || instance.IsLaneOfLandscapeType(player, lane, (LandscapeType)card.Faction))
+ 		{
+--- a/Assets/Scripts/Assembly-CSharp/CreatureBattleScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/CreatureBattleScript.cs
+@@ -104,6 +104,7 @@
+ 			int damage = Gears.RollCrit(creature, NationTraits.AttackDamage(creature, null) - GameInstance.GetATKPenalty(Player));
+ 			GameInstance.DealDamage(!Player, damage, lane.Index);
+ 			Gears.Drain(creature, damage);
++			Buildings.AfterHeroHit(creature, damage);
+ 		}
+ 	}
+ 
+--- a/Assets/Scripts/Assembly-CSharp/CreatureScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/CreatureScript.cs
+@@ -68,10 +68,11 @@
+ 	{
+ 		get
+ 		{
+-			int num = (int)((float)(BaseATK + ATKMod) * ATKFactor);
++			int building = Buildings.ATK(this);
++			int num = (int)((float)(BaseATK + ATKMod + building) * ATKFactor);
+ 			if (num < 0)
+ 			{
+-				ATKMod = -BaseATK;
++				ATKMod = -BaseATK - building;
+ 				num = 0;
+ 			}
+ 			return num;
+@@ -82,7 +83,7 @@
+ 	{
+ 		get
+ 		{
+-			return (int)((float)(BaseDEF + DEFMod) * DEFFactor);
++			return (int)((float)(BaseDEF + DEFMod + Buildings.DEF(this)) * DEFFactor);
+ 		}
+ 	}
+ 
+@@ -135,6 +136,9 @@
+ 		}
+ 	}
+ 
++	// Raised by a Royal Tomb: its model is still rising, but it is in play already and nobody waits for it.
++	public bool Risen { get; set; }
++
+ 	public CreatureScript()
+ 	{
+ 		DamageFactor = 1f;
+--- a/Assets/Scripts/Assembly-CSharp/GameState.cs
++++ b/Assets/Scripts/Assembly-CSharp/GameState.cs
+@@ -1193,6 +1193,12 @@
+ 
+ 	public void FinishSummoning(CardScript script)
+ 	{
++		CreatureScript risen = script as CreatureScript;
++		if (risen != null && risen.Risen)
++		{
++			risen.Risen = false;
++			return;
++		}
+ 		CreatureManager.FinishSummoning(script.Owner);
+ 		for (int i = 0; i < 4; i++)
+ 		{
+@@ -1254,11 +1260,7 @@
+ 		FloopCountGame[(int)player]++;
+ 		cardScript.Floop();
+ 		cardScript.Flooped = true;
+-		if (cardScript.CurrentLane.HasBuilding())
+-		{
+-			BuildingScript building = cardScript.CurrentLane.GetBuilding();
+-			building.OnCreatureFlooped();
+-		}
++		Buildings.AfterFloop(this, cardScript);
+ 		if (player == PlayerType.User)
+ 		{
+ 			QuestConditionManager.Instance.currentStats.NumFloopsUsed++;
+--- a/Assets/Scripts/Assembly-CSharp/SwapATKDEFOpponent.cs
++++ b/Assets/Scripts/Assembly-CSharp/SwapATKDEFOpponent.cs
+@@ -155,9 +155,9 @@
+ 		int aTK = creatureScript.BaseATK;
+ 		int dEF = creatureScript.BaseDEF;
+ 		int aTK2 = creatureScript.ATK;
+-		int aTKMod = creatureScript.DEF - aTK;
++		int aTKMod = creatureScript.DEF - aTK - Buildings.ATK(creatureScript);
+ 		creatureScript.ATKMod = aTKMod;
+-		aTKMod = aTK2 - dEF;
++		aTKMod = aTK2 - dEF - Buildings.DEF(creatureScript);
+ 		creatureScript.DEFMod = aTKMod;
+ 		return true;
+ 	}
+--- a/Assets/Scripts/Assembly-CSharp/SwapATKDEFSelf.cs
++++ b/Assets/Scripts/Assembly-CSharp/SwapATKDEFSelf.cs
+@@ -155,9 +155,9 @@
+ 		int baseATK = creatureScript.BaseATK;
+ 		int baseDEF = creatureScript.BaseDEF;
+ 		int aTK = creatureScript.ATK;
+-		int aTKMod = creatureScript.DEF - baseATK;
++		int aTKMod = creatureScript.DEF - baseATK - Buildings.ATK(creatureScript);
+ 		creatureScript.ATKMod = aTKMod;
+-		aTKMod = aTK - baseDEF;
++		aTKMod = aTK - baseDEF - Buildings.DEF(creatureScript);
+ 		creatureScript.DEFMod = aTKMod;
+ 		return true;
+ 	}
