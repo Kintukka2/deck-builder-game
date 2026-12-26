@@ -25,7 +25,7 @@ public static class BoardForecast
 		public int Defense;
 		public int Health;
 		public bool HasAttacked;
-		public bool UndyingUsed;
+		public int Lives;               // how often Undying can still save this side's creatures
 		public bool Mounted;
 		public int FallenAttack;        // once the mount or rider is gone
 		public int FallenDefense;
@@ -48,24 +48,32 @@ public static class BoardForecast
 		public bool Arena;
 		public int MeadCover;
 		public int ExtraBombs;
+		public bool Boots;              // the next Ambush of this side deals double Damage
+		public bool Riveted;            // its gear is lost with it
 		public bool PaysForHeroHits;
 		public bool Returned;           // destroyed next to a Mourner: back in its owner's hand
 
 		public bool CanSurviveDeath
 		{
-			get { return Mounted || (Traits && NationTraits.Has(Nation, Faction.Swamp) && !UndyingUsed); }
+			get { return Mounted || (Traits && NationTraits.Has(Nation, Faction.Swamp) && Lives > 0); }
 		}
 	}
 
-	// What the buildings of a lane mean to whoever fights there.
-	private static void Settle(ref Fighter fighter, Lane lane)
+	// What the buildings of a lane and its side's artifacts mean to whoever fights there. creature is null when it isn't in play yet.
+	private static void Settle(ref Fighter fighter, Lane lane, int side, CreatureScript creature)
 	{
-		fighter.WallWeight = Buildings.WallWeight(lane);
+		fighter.WallWeight = Buildings.WallWeight(lane) + Artifacts.ExtraWall(side, creature);
+		fighter.Boots = Artifacts.DoublesAmbush(side);
 		fighter.AlwaysAmbush = Buildings.AlwaysAmbush(lane);
 		fighter.Arena = Buildings.IsArena(lane);
 		fighter.MeadCover = Buildings.MeadCover(lane);
-		fighter.ExtraBombs = Buildings.ExtraBombs(lane);
+		fighter.ExtraBombs = Buildings.ExtraBombs(lane) + Artifacts.ExtraBombs(side);
 		fighter.PaysForHeroHits = Buildings.PaysForHeroHits(lane);
+	}
+
+	private static int Lives(GameState game, int side, Mount mount)
+	{
+		return (mount != Mount.None) ? 0 : (game.UndyingUsed[side] ? 0 : 1) + (Artifacts.Ready(side, Artifact.SecondCoffin) ? 1 : 0);
 	}
 
 	// Score of player's side minus the other side's. lane and item: as if item were played there.
@@ -78,6 +86,8 @@ public static class BoardForecast
 		{
 			building.Expect(item, ref attack, ref defense, ref wounds);
 		}
+		defense += Artifacts.FlagDefense((int)player, item.DEF + defense);
+		Artifacts.Expect((int)player, item.DEF + defense, ref attack, ref wounds);
 		board[(int)player, lane.Index] = new Fighter
 		{
 			Present = true,
@@ -85,16 +95,20 @@ public static class BoardForecast
 			Attack = item.ATK + attack,
 			Defense = item.DEF + defense,
 			Health = item.DEF + defense - wounds,
-			UndyingUsed = game.UndyingUsed[(int)player] || Mounts.KindOf(item) != Mount.None,
+			Lives = Lives(game, (int)player, Mounts.KindOf(item)),
 			Mounted = Mounts.KindOf(item) != Mount.None,
 			FallenAttack = Mounts.Survivor(Mounts.KindOf(item), item.OwnATK) + attack,
 			FallenDefense = Mounts.Survivor(Mounts.KindOf(item), item.OwnDEF) + defense,
 			Steed = (item.Saddled == null) ? Steed.None : item.Saddled.Steed,
+			Gear = (item.Riveted == null) ? Gear.None : item.Riveted.Gear,
+			GearValue = (item.Riveted == null) ? 0 : item.Riveted.BaseVal1,
+			Crit = Gears.CritBonus(item.Riveted),
+			Riveted = item.Riveted != null,
 			DoubleWall = game.DoubleWall[(int)player],
 			DoubleBombs = game.DoubleBombs[(int)player],
 			FormedUp = game.FormedUp[(int)player]
 		};
-		Settle(ref board[(int)player, lane.Index], lane);
+		Settle(ref board[(int)player, lane.Index], lane, (int)player, null);
 		int[] magic = new int[2];
 		magic[(int)player] = -item.Form.DetermineCost(player);
 		return Judge(game, (int)player, board, null, new int[2], magic);
@@ -209,7 +223,7 @@ public static class BoardForecast
 			Defense = creature.DEF,
 			Health = creature.Health,
 			HasAttacked = creature.HasAttacked,
-			UndyingUsed = creature.GameInstance.UndyingUsed[(int)creature.Owner] || mount != Mount.None,
+			Lives = Lives(creature.GameInstance, (int)creature.Owner, mount),
 			Mounted = Mounts.Ready(creature),
 			FallenAttack = Math.Max(0, (int)((Mounts.Survivor(mount, creature.Data.OwnATK) + creature.ATKMod + attack) * creature.ATKFactor)),
 			FallenDefense = Math.Max(1, (int)((Mounts.Survivor(mount, creature.Data.OwnDEF) + creature.DEFMod + defense) * creature.DEFFactor)),
@@ -217,6 +231,7 @@ public static class BoardForecast
 			Gear = creature.Gear,
 			GearValue = (creature.GearCard == null) ? 0 : creature.GearCard.Val1,
 			Crit = Gears.CritBonus(creature),
+			Riveted = creature.GearCard != null && Gears.IsRiveted(creature),
 			NetUsed = creature.NetUsed,
 			Poison = creature.Poison,
 			Stunned = creature.CantAttack,
@@ -228,7 +243,7 @@ public static class BoardForecast
 			Evading = creature.Evading,
 			FormedUp = creature.GameInstance.FormedUp[(int)creature.Owner]
 		};
-		Settle(ref fighter, creature.CurrentLane);
+		Settle(ref fighter, creature.CurrentLane, (int)creature.Owner, creature);
 		return fighter;
 	}
 
@@ -312,11 +327,13 @@ public static class BoardForecast
 		{
 			return attacker.Arena ? Buildings.Arena(attack) : attack;
 		}
+		int ambush = NationTraits.AmbushBonus(attacker.Nation, attacker.Attack, attacker.HasAttacked && !attacker.AlwaysAmbush);
 		float health = (attacker.Defense <= 0) ? 1f : (float)attacker.Health / attacker.Defense;
 		attack += NationTraits.WallAttack(attacker.Attack, Allies(board, side, lane))
-			+ NationTraits.AmbushBonus(attacker.Nation, attacker.Attack, attacker.HasAttacked && !attacker.AlwaysAmbush)
+			+ ambush
 			+ NationTraits.RageBonus(attacker.Nation, attacker.Attack, health)
 			+ NationTraits.MatchupBonus(attacker.Nation, attacker.Attack, target);
+		attack = (ambush > 0 && attacker.Boots) ? attack * 2 : attack;
 		return attacker.Arena ? Buildings.Arena(attack) : attack;
 	}
 
@@ -419,7 +436,7 @@ public static class BoardForecast
 		board[side, lane].Health = 1;
 		for (int i = 0; i < 4; i++)
 		{
-			board[side, i].UndyingUsed = true;
+			board[side, i].Lives--;
 		}
 	}
 
@@ -435,7 +452,7 @@ public static class BoardForecast
 	}
 
 	// One side's attack phase, in the order the game does it.
-	private static void Attack(Fighter[,] board, int side, int[] hero, int[] cards)
+	private static void Attack(Fighter[,] board, int side, int[] hero, int[] cards, bool[] helmet)
 	{
 		int foe = 1 - side;
 		for (int i = 0; i < 4; i++)
@@ -450,6 +467,11 @@ public static class BoardForecast
 			if (!target.Present)
 			{
 				int damage = Average(Strike(board, side, lane, null), attacker, null);
+				if (helmet[foe])
+				{
+					helmet[foe] = false;
+					damage = Artifacts.Helmet(damage);
+				}
 				hero[foe] -= damage;
 				Drain(board, side, lane, damage);
 				cards[side] += (attacker.PaysForHeroHits && damage > 0) ? 1 : 0;
@@ -477,6 +499,13 @@ public static class BoardForecast
 					Hurt(board, side, lane, Soften(board, target.Braced, side, lane));
 				}
 			}
+			if (attacker.Boots && NationTraits.AmbushBonus(attacker.Nation, attacker.Attack, attacker.HasAttacked && !attacker.AlwaysAmbush) > 0)
+			{
+				for (int j = 0; j < 4; j++)
+				{
+					board[side, j].Boots = false;
+				}
+			}
 			board[side, lane].HasAttacked = true;
 		}
 	}
@@ -486,6 +515,7 @@ public static class BoardForecast
 		int foe = 1 - me;
 		int[] hero = new int[2];
 		int[] cards = new int[2];
+		bool[] helmet = { Artifacts.Ready(0, Artifact.DentedHelmet), Artifacts.Ready(1, Artifact.DentedHelmet) };
 		int score = 0;
 		for (int side = 0; side < 2; side++)
 		{
@@ -494,7 +524,7 @@ public static class BoardForecast
 		}
 		if (GameDataScript.GetInstance().Turn > 1)      // nobody attacks on the first turn
 		{
-			Attack(board, me, hero, cards);
+			Attack(board, me, hero, cards, helmet);
 			if (hero[foe] <= 0)
 			{
 				return WIN_VALUE;
@@ -502,7 +532,7 @@ public static class BoardForecast
 			TickPoison(board, foe);
 		}
 		StartTurn(board, foe);
-		Attack(board, foe, hero, cards);
+		Attack(board, foe, hero, cards, helmet);
 		TickPoison(board, me);
 		StartTurn(board, me);
 		if (hero[me] <= 0)
@@ -520,7 +550,7 @@ public static class BoardForecast
 				if (!fighter.Present)
 				{
 					// Gear goes back to hand, and so does whoever fell next to a Mourner.
-					value += (fighter.Gear != Gear.None) ? GameState.CARD_POINT_VALUE : 0;
+					value += (fighter.Gear != Gear.None && !fighter.Riveted) ? GameState.CARD_POINT_VALUE : 0;
 					value += fighter.Returned ? GameState.CARD_POINT_VALUE : 0;
 					value += (mods == null) ? 0 : mods[side, i].EmptyLaneScore;
 					continue;

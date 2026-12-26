@@ -43,6 +43,7 @@ public static class Formation
 	{
 		game.FallenSince[0]++;
 		game.FallenSince[1]++;
+		Artifacts.Fallen(game, dead);
 		CreatureScript mourner = dead.CurrentLane.AdjacentLanes.Where(lane => lane != null && lane.HasCreature()).Select(lane => lane.GetCreature())
 			.FirstOrDefault(creature => creature.Mourning && creature.Health > 0);
 		if (mourner == null || game.GetCardsInHand(dead.Owner) >= MAX_HAND)

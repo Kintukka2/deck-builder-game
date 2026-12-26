@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEngine;
 
 public enum RunStop
@@ -10,7 +11,9 @@ public enum RunStop
 	Armory,
 	Camp,
 	Boss,
-	Stable          // new kinds go last: saved runs store the number
+	Stable,
+	Paymaster,
+	Forge           // new kinds go last: saved runs store the number
 }
 
 public enum RunEnd
@@ -27,6 +30,9 @@ public class RunCard
 	public string Id;
 	public bool Trained;
 	public string Mount;        // the mount card a Stablemaster gave it for good
+	public bool Veteran;        // from the Forge: two of the same creature in one
+	public string Gear;         // from the Forge: the gear it wears in every battle
+	public string Floop;        // from the Forge: the creature whose Floop it has now
 
 	public RunCard()
 	{
@@ -39,8 +45,39 @@ public class RunCard
 
 	public CardItem ToCard()
 	{
-		CardForm mount = string.IsNullOrEmpty(Mount) ? null : CardDataManager.Instance.GetCard(Mount);
-		return new CardItem(CardDataManager.Instance.GetCard(Id)) { Trained = Trained, Saddled = mount, IsNew = false };
+		CardForm form = CardDataManager.Instance.GetCard(Id);
+		if (Veteran || !string.IsNullOrEmpty(Floop))
+		{
+			// Changed on a copy: the other cards like it stay as they are.
+			form = form.Copy();
+			form.Name = (Veteran ? "Veteran " : "Reforged ") + form.Name;
+			if (Veteran)
+			{
+				form.BaseATK += RunRules.VeteranBonus(form.BaseATK);
+				form.BaseDEF += RunRules.VeteranBonus(form.BaseDEF);
+			}
+			if (!string.IsNullOrEmpty(Floop))
+			{
+				NationTraits.BorrowFloop(form, CardDataManager.Instance.GetCard(Floop));
+			}
+		}
+		return new CardItem(form) { Trained = Trained, Saddled = Find(Mount), Riveted = Find(Gear), Recruit = this, IsNew = false };
+	}
+
+	private static CardForm Find(string id)
+	{
+		return string.IsNullOrEmpty(id) ? null : CardDataManager.Instance.GetCard(id);
+	}
+
+	// Every card it is made of still exists.
+	public bool IsUsable()
+	{
+		return new[] { Id, Mount, Gear, Floop }.All(id => string.IsNullOrEmpty(id) || CardDataManager.Instance.GetCard(id, false) != null);
+	}
+
+	public RunCard Copy()
+	{
+		return (RunCard)MemberwiseClone();
 	}
 }
 
@@ -60,13 +97,15 @@ public class RunNode
 	}
 }
 
-// "Pick one of these cards", waiting for the player's choice.
+// "Pick one of these", waiting for the player's choice: cards or artifacts.
 [Serializable]
 public class RunOffer
 {
 	public string Title;
 	public bool Stable;         // mounts, that can also be given to a creature for good
 	public List<string> Cards = new List<string>();
+	public List<Artifact> Artifacts = new List<Artifact>();
+	public int SkipPay;         // Silver for taking none
 }
 
 // Everything about the run in progress. Saved in its own file: nothing here touches the player's
@@ -81,10 +120,15 @@ public class RunState
 	public List<RunCard> Deck = new List<RunCard>();
 	public List<RunNode> Map = new List<RunNode>();
 	public int At = -1;                 // the stop the player is on, -1 before the first
-	public bool Busy;                   // that stop isn't finished: a fight to win or a camp to use
+	public bool Busy;                   // that stop isn't finished: a fight to win, or a camp, Paymaster or Forge to leave
 	public List<int> Visited = new List<int>();
 	public List<RunOffer> Offers = new List<RunOffer>();
 	public int FightsWon;
+	public int Silver;                  // only for this run: the player's coins are never touched
+	public int Earned;                  // the last Silver that came in, shown once
+	public List<Artifact> Artifacts = new List<Artifact>();
+	public List<Artifact> Stock = new List<Artifact>();     // what the Paymaster has on the table
+	public int Dropped;                 // cards the Paymaster has taken out of the army: the next one costs more
 	public int RareLuck;                // grows with every reward that had no rare card
 	public RunEnd End;
 
@@ -129,8 +173,8 @@ public class RunState
 	private bool IsUsable()
 	{
 		return Map.Count > 0 && At < Map.Count && Deck.Count > 0
-			&& Deck.TrueForAll(card => CardDataManager.Instance.GetCard(card.Id, false) != null && (string.IsNullOrEmpty(card.Mount) || CardDataManager.Instance.GetCard(card.Mount, false) != null))
-			&& Offers.TrueForAll(offer => offer.Cards.TrueForAll(id => CardDataManager.Instance.GetCard(id, false) != null));
+			&& Deck.TrueForAll(card => card.IsUsable()) && Artifacts.TrueForAll(global::Artifacts.Exists) && Stock.TrueForAll(global::Artifacts.Exists)
+			&& Offers.TrueForAll(offer => offer.Cards.TrueForAll(id => CardDataManager.Instance.GetCard(id, false) != null) && offer.Artifacts.TrueForAll(global::Artifacts.Exists));
 	}
 
 	public RunNode Here

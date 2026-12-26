@@ -2,7 +2,16 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-// The rules of a run: starting decks, enemies, rewards and the camp. Numbers are first guesses; balance is parked.
+// What two cards make at the Forge.
+public enum Fusion
+{
+	None,
+	Veteran,        // two of the same creature: stronger
+	Gear,           // a creature and a piece of gear: it wears it in every battle
+	Floop           // two different creatures: the first one, with the Floop of the second
+}
+
+// The rules of a run: starting decks, enemies, rewards, Silver and what it buys, and the camp. Numbers are first guesses; balance is parked.
 public static class RunRules
 {
 	public const int START_HEALTH = 45;
@@ -10,6 +19,13 @@ public static class RunRules
 	public const int REST_PERCENT = 30;
 	private const float TRAINING = 0.3f;        // more attack and health for a trained creature
 	private const int CHOICES = 3;
+	public const int WIN_SILVER = 20, ELITE_SILVER = 40, SKIP_SILVER = 10;
+	public const int ARTIFACT_PRICE = 60, FORGE_PRICE = 30;
+	private const int DROP_PRICE = 25, DROP_RAISE = 15;
+	public const int SMALLEST_DECK = 8;
+	private const float VETERAN = 0.6f;         // more attack and health for two of the same creature
+	private const int ARTIFACT_CHOICES = 2;
+	private const int RARE_ARTIFACT = 17, UNCOMMON_ARTIFACT = 33;       // percent
 	private const int HUNGER = 2;
 
 	// Chance of a rare and an uncommon card in a reward, in percent.
@@ -47,6 +63,7 @@ public static class RunRules
 		var run = new RunState { Seed = seed, Nation = nation, Health = START_HEALTH, MaxHealth = START_HEALTH };
 		run.Map = RunMap.Create(new Random(seed), nation);
 		run.Deck = StartingDeck(nation, new Random(seed + 1));
+		Gain(run, Artifacts.StartOf(nation));
 		return run;
 	}
 
@@ -86,14 +103,15 @@ public static class RunRules
 		return (node.Stop == RunStop.Boss) ? BossQuest : Pick((node.Stop == RunStop.Elite) ? EliteQuests : BattleQuests, random);
 	}
 
-	public static int EnemyHealth(RunNode node)
+	public static int EnemyHealth(RunState run, RunNode node)
 	{
+		int less = run.Artifacts.Contains(Artifact.BrokenCrown) ? Artifacts.CROWN_HEALTH : 0;
 		switch (node.Stop)
 		{
 		case RunStop.Boss:
-			return 32;
+			return 32 - less;
 		case RunStop.Elite:
-			return 14 + 3 * node.Row;
+			return 14 + 3 * node.Row - less;
 		default:
 			return 10 + 2 * node.Row;
 		}
@@ -128,7 +146,7 @@ public static class RunRules
 		return deck;
 	}
 
-	// The player goes to a stop. Fights and camps stay unfinished until they are won or used.
+	// The player goes to a stop. Fights stay unfinished until they are won; camps, the Paymaster and the Forge until the player moves on.
 	public static void Enter(RunState run, int index)
 	{
 		if (!run.Choices().Contains(index))
@@ -154,13 +172,200 @@ public static class RunRules
 		else
 		{
 			run.Busy = true;
+			if (run.Here.Stop == RunStop.Paymaster)
+			{
+				run.Stock = PickArtifacts(run, 7);
+			}
 		}
+	}
+
+	public static void Leave(RunState run)
+	{
+		if (run.Here.Stop != RunStop.Paymaster && run.Here.Stop != RunStop.Forge)
+		{
+			throw new ArgumentException("nobody walks away from a " + run.Here.Stop);
+		}
+		run.Stock.Clear();
+		run.Busy = false;
+	}
+
+	// ---- Silver and artifacts ----
+
+	public static void Earn(RunState run, int silver)
+	{
+		run.Silver += silver;
+		run.Earned = silver;
+	}
+
+	private static void Pay(RunState run, int silver)
+	{
+		if (run.Silver < silver)
+		{
+			throw new ArgumentException("not enough Silver");
+		}
+		run.Silver -= silver;
+	}
+
+	public static void Gain(RunState run, Artifact artifact)
+	{
+		run.Artifacts.Add(artifact);
+		if (artifact == Artifact.EmptyChair)
+		{
+			run.MaxHealth -= Artifacts.CHAIR_HEALTH;
+			run.Health = Math.Min(run.Health, run.MaxHealth);
+		}
+	}
+
+	// Different ones that the player doesn't have yet.
+	private static List<Artifact> PickArtifacts(RunState run, int purpose)
+	{
+		Random random = RandomFor(run, run.Here, purpose);
+		List<Artifact> left = Artifacts.Found.Where(artifact => !run.Artifacts.Contains(artifact)).ToList();
+		var picked = new List<Artifact>();
+		while (picked.Count < ARTIFACT_CHOICES && left.Count > 0)
+		{
+			int roll = random.Next(100);
+			ArtifactRarity rarity = (roll < RARE_ARTIFACT) ? ArtifactRarity.Rare : ((roll < RARE_ARTIFACT + UNCOMMON_ARTIFACT) ? ArtifactRarity.Uncommon : ArtifactRarity.Common);
+			List<Artifact> fits = left.Where(artifact => Artifacts.Rarity(artifact) == rarity).ToList();
+			Artifact found = Pick((fits.Count > 0) ? fits : left, random);
+			left.Remove(found);
+			picked.Add(found);
+		}
+		return picked;
+	}
+
+	// Takes an artifact from the first offer, or none.
+	public static void Choose(RunState run, Artifact artifact)
+	{
+		if (artifact != Artifact.None)
+		{
+			if (!run.Offers[0].Artifacts.Contains(artifact))
+			{
+				throw new ArgumentException(artifact + " is not on offer");
+			}
+			Gain(run, artifact);
+		}
+		run.Offers.RemoveAt(0);
+	}
+
+	// ---- the Paymaster ----
+
+	public static void Buy(RunState run, Artifact artifact)
+	{
+		if (!run.Stock.Contains(artifact))
+		{
+			throw new ArgumentException(artifact + " is not for sale");
+		}
+		Pay(run, ARTIFACT_PRICE);
+		Gain(run, artifact);
+		run.Stock.Clear();      // one of the two
+	}
+
+	public static int DropPrice(RunState run)
+	{
+		return DROP_PRICE + DROP_RAISE * run.Dropped;
+	}
+
+	public static bool CanDrop(RunState run)
+	{
+		return run.Deck.Count > SMALLEST_DECK && run.Silver >= DropPrice(run);
+	}
+
+	public static void Drop(RunState run, RunCard card)
+	{
+		if (!CanDrop(run) || !run.Deck.Contains(card))
+		{
+			throw new ArgumentException(card.Id + " can't be dropped");
+		}
+		Pay(run, DropPrice(run));
+		run.Deck.Remove(card);
+		run.Dropped++;
+	}
+
+	// ---- the Forge ----
+
+	// Used by RunCard.
+	public static int VeteranBonus(int value)
+	{
+		return (int)Math.Ceiling(value * VETERAN);
+	}
+
+	// What the second card does for the first. A creature takes each kind once.
+	public static Fusion FusionOf(RunCard first, RunCard second)
+	{
+		CardForm body = CardDataManager.Instance.GetCard(first.Id), part = CardDataManager.Instance.GetCard(second.Id);
+		if (first == second || body.Type != CardType.Creature)
+		{
+			return Fusion.None;
+		}
+		if (part.Gear != Gear.None)
+		{
+			return string.IsNullOrEmpty(first.Gear) ? Fusion.Gear : Fusion.None;
+		}
+		if (part.Type != CardType.Creature)
+		{
+			return Fusion.None;
+		}
+		if (first.Id == second.Id)
+		{
+			return (first.Veteran || second.Veteran) ? Fusion.None : Fusion.Veteran;
+		}
+		CardForm now = first.ToCard().Form, floop = second.ToCard().Form;
+		bool same = now.ScriptName == floop.ScriptName && now.BaseVal1 == floop.BaseVal1 && now.BaseVal2 == floop.BaseVal2;
+		return (string.IsNullOrEmpty(first.Floop) && !same) ? Fusion.Floop : Fusion.None;
+	}
+
+	public static bool CanForge(RunState run, RunCard card)
+	{
+		return run.Deck.Any(other => FusionOf(card, other) != Fusion.None || FusionOf(other, card) != Fusion.None);
+	}
+
+	// What comes out, without changing anything.
+	public static RunCard Forged(RunCard first, RunCard second)
+	{
+		RunCard made = first.Copy();
+		switch (FusionOf(first, second))
+		{
+		case Fusion.Gear:
+			made.Gear = second.Id;
+			break;
+		case Fusion.Floop:
+			made.Floop = string.IsNullOrEmpty(second.Floop) ? second.Id : second.Floop;
+			break;
+		case Fusion.Veteran:
+			// Nothing either of them has is lost.
+			made.Veteran = true;
+			made.Trained |= second.Trained;
+			made.Mount = string.IsNullOrEmpty(made.Mount) ? second.Mount : made.Mount;
+			made.Gear = string.IsNullOrEmpty(made.Gear) ? second.Gear : made.Gear;
+			made.Floop = string.IsNullOrEmpty(made.Floop) ? second.Floop : made.Floop;
+			break;
+		default:
+			throw new ArgumentException(first.Id + " and " + second.Id + " don't fit together");
+		}
+		return made;
+	}
+
+	// One fusion a visit: the fire goes out.
+	public static RunCard Forge(RunState run, RunCard first, RunCard second)
+	{
+		RunCard made = Forged(first, second);
+		Pay(run, FORGE_PRICE);
+		run.Deck[run.Deck.IndexOf(first)] = made;
+		run.Deck.Remove(second);
+		run.Busy = false;
+		return made;
+	}
+
+	private static int HealAfterWin(RunState run)
+	{
+		return run.Artifacts.Contains(Artifact.CursedThrone) ? 0 : WIN_HEAL + (run.Artifacts.Contains(Artifact.RationTin) ? Artifacts.TIN_HEAL : 0);
 	}
 
 	public static void Win(RunState run, int healthLeft)
 	{
 		RunNode node = run.Here;
-		run.Health = Math.Max(1, Math.Min(healthLeft + WIN_HEAL, run.MaxHealth));
+		run.Health = Math.Max(1, Math.Min(healthLeft + HealAfterWin(run), run.MaxHealth));
 		run.Busy = false;
 		run.FightsWon++;
 		if (node.Stop == RunStop.Boss)
@@ -168,13 +373,15 @@ public static class RunRules
 			run.End = RunEnd.Won;
 			return;
 		}
+		Earn(run, ((node.Stop == RunStop.Elite) ? ELITE_SILVER : WIN_SILVER) + (run.Artifacts.Contains(Artifact.SilverTooth) ? Artifacts.TOOTH_SILVER : 0));
 		run.Offers.Add(CardOffer(run, node));
 		if (node.Stop == RunStop.Elite)
 		{
-			// Two pieces of gear and a mount.
-			RunOffer spoils = OfferOf(run, "Elite defeated! Choose gear or a mount", AllGear(), 4);
-			spoils.Cards[CHOICES - 1] = Pick(AllMounts(), RandomFor(run, node, 5)).ID;
-			run.Offers.Add(spoils);
+			var offer = new RunOffer { Title = "Elite defeated! Choose an artifact", Artifacts = PickArtifacts(run, 8) };
+			if (offer.Artifacts.Count > 0)
+			{
+				run.Offers.Add(offer);
+			}
 		}
 	}
 
@@ -195,6 +402,10 @@ public static class RunRules
 				throw new ArgumentException(id + " is not on offer");
 			}
 			run.Deck.Add(new RunCard(id));
+		}
+		else if (run.Offers[0].SkipPay > 0)
+		{
+			Earn(run, run.Offers[0].SkipPay);
 		}
 		run.Offers.RemoveAt(0);
 	}
@@ -251,7 +462,10 @@ public static class RunRules
 			game.DrawCard(player);
 		}
 		CWBattleSequenceController.GetInstance().result = string.Empty;     // or an old crit would double it
-		game.DealDamage(player, HUNGER * times);
+		if (!Artifacts.StopsHunger(player))
+		{
+			game.DealDamage(player, HUNGER * times);
+		}
 	}
 
 	// Used by CardItem.
@@ -260,16 +474,17 @@ public static class RunRules
 		return (int)Math.Ceiling(value * TRAINING);
 	}
 
-	// Three different cards. The dice depend only on the run and the stop, so leaving and coming back changes nothing.
+	// Three different cards, or four with a Lucky Claw. The dice depend only on the run and the stop, so leaving and coming back changes nothing.
 	private static RunOffer CardOffer(RunState run, RunNode node)
 	{
 		Random random = RandomFor(run, node, 3);
 		bool elite = node.Stop == RunStop.Elite;
 		int rare = (elite ? ELITE_RARE : RARE) + run.RareLuck;
 		int uncommon = elite ? ELITE_UNCOMMON : UNCOMMON;
-		var offer = new RunOffer { Title = "Victory! Add a card to your army" };
+		var offer = new RunOffer { Title = "Victory! Add a card to your army", SkipPay = SKIP_SILVER };
+		int size = run.Artifacts.Contains(Artifact.LuckyClaw) ? CHOICES + 1 : CHOICES;
 		bool sawRare = false;
-		while (offer.Cards.Count < CHOICES)
+		while (offer.Cards.Count < size)
 		{
 			int roll = random.Next(100);
 			int tier = (roll < rare) ? 2 : ((roll < rare + uncommon) ? 1 : 0);

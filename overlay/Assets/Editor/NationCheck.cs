@@ -100,6 +100,8 @@ public static class NationCheck
 		bad += CheckSpells(report);
 		bad += CheckSwap(report);
 		bad += CheckGear(report);
+		bad += CheckArtifacts(report);
+		bad += CheckForge(report);
 		bad += CheckExpedition(report);
 		if ((int)Faction.Universal != (int)LandscapeType.None)
 		{
@@ -118,7 +120,7 @@ public static class NationCheck
 	private static int CheckExpedition(StringBuilder report)
 	{
 		const int RUNS = 400;
-		int bad = 0, elites = 0, armories = 0, stables = 0, saddled = 0, fewest = 99, most = 0, rares = 0, offers = 0, royal = 0, gold = 0;
+		int bad = 0, elites = 0, armories = 0, stables = 0, paymasters = 0, forges = 0, saddled = 0, bought = 0, dropped = 0, forged = 0, left = 0, fewest = 99, most = 0, rares = 0, offers = 0, royal = 0, gold = 0;
 		Action<bool, string> need = (ok, what) => { if (!ok && ++bad < 20) report.AppendLine("WRONG expedition: " + what); };
 		for (int seed = 1; seed <= RUNS; seed++)
 		{
@@ -126,6 +128,7 @@ public static class NationCheck
 			RunState run = RunRules.Begin(nation, seed);
 			List<RunNode> map = run.Map;
 			need(run.Deck.Count == 12, "starting deck of " + run.Deck.Count);
+			need(run.Artifacts.Count == 1 && run.Artifacts[0] == Artifacts.StartOf(nation) && run.Silver == 0, "starts with " + run.Artifacts.Count + " artifacts");
 			need(JsonUtility.ToJson(RunRules.Begin(nation, seed)) == JsonUtility.ToJson(run), "seed " + seed + " gives two different runs");
 			need(run.Choices().Count >= 2, "seed " + seed + " has one way to start");
 			for (int i = 0; i < map.Count; i++)
@@ -137,12 +140,16 @@ public static class NationCheck
 				need(node.IsFight == (node.Enemy != LandscapeType.None) && node.Enemy != nation, "seed " + seed + " wrong enemy " + node.Enemy);
 				need(node.Next.Select(n => map[n].Stop + "/" + map[n].Enemy).Distinct().Count() == node.Next.Count, "seed " + seed + " offers the same stop twice");
 				need(node.Stop != RunStop.Elite || node.Row >= 2 && node.Next.All(n => map[n].Stop != RunStop.Elite), "seed " + seed + " elites too early or in a row");
-				if (node.Row < 4)
+				if (node.Row < 5)
 					foreach (RunNode other in map.Where(m => m.Row == node.Row && m.Column > node.Column))
 						need(node.Next.Max(n => map[n].Column) <= other.Next.Min(n => map[n].Column), "seed " + seed + " paths cross");
 				if (node.Stop == RunStop.Elite) elites++;
 				if (node.Stop == RunStop.Armory) armories++;
 				if (node.Stop == RunStop.Stable) stables++;
+				if (node.Stop == RunStop.Paymaster) paymasters++;
+				if (node.Stop == RunStop.Forge) forges++;
+				need(RunMap.Quiet(map, i) <= RunMap.QUIET + (node.Row >= 6 ? 1 : 0), "seed " + seed + " too many quiet stops");
+				need((node.Stop != RunStop.Paymaster && node.Stop != RunStop.Forge) || node.Row - RunMap.Quiet(map, i) + 1 >= 2, "seed " + seed + " " + node.Stop + " before there is Silver");
 				if (node.IsFight)
 				{
 					Deck enemy = RunRules.EnemyDeck(run, node);
@@ -150,7 +157,7 @@ public static class NationCheck
 					need(enemy.CardCount() >= 16 && enemy.GetCards().All(c => c.Form.Faction == Faction.Universal || (int)c.Form.Faction == (int)node.Enemy), "enemy deck");
 				}
 			}
-			need(map.Any(n => n.Stop == RunStop.Stable), "seed " + seed + " has no stable");
+			need(new[] { RunStop.Stable, RunStop.Paymaster, RunStop.Forge }.All(s => map.Any(n => n.Stop == s)), "seed " + seed + " misses a stop");
 			var random = new System.Random(seed);
 			while (run.End == RunEnd.None)
 			{
@@ -158,9 +165,20 @@ public static class NationCheck
 				if (run.Offers.Count > 0)
 				{
 					RunOffer offer = run.Offers[0];
+					int silver = run.Silver, had = run.Artifacts.Count;
+					if (offer.Artifacts.Count > 0)
+					{
+						need(offer.Artifacts.Distinct().Count() == 2 && !offer.Artifacts.Any(run.Artifacts.Contains) && offer.Artifacts.All(a => Artifacts.Rarity(a) != ArtifactRarity.Nation), "artifacts on offer: " + offer.Artifacts.Count);
+						need(run.Here.Stop == RunStop.Elite, "an artifact from a " + run.Here.Stop);
+						RunRules.Choose(run, seed % 5 == 0 ? Artifact.None : offer.Artifacts[random.Next(2)]);
+						need(run.Artifacts.Count == had + (seed % 5 == 0 ? 0 : 1) && run.MaxHealth == (run.Artifacts.Contains(Artifact.EmptyChair) ? 35 : 45) && run.Health <= run.MaxHealth, "choosing an artifact");
+						continue;
+					}
 					offers++;
 					if (offer.Cards.Any(id => CardDataManager.Instance.GetCard(id).Rarity >= 4)) rares++;
-					need(offer.Cards.Distinct().Count() == 3, "offer of " + offer.Cards.Count);
+					int shown = (offer.SkipPay > 0 && run.Artifacts.Contains(Artifact.LuckyClaw)) ? 4 : 3;
+					need(offer.Cards.Distinct().Count() == shown || (run.Here.Stop == RunStop.Elite && offer.Cards.Count == 3), "offer of " + offer.Cards.Count);
+					need((offer.SkipPay == 10) == run.Here.IsFight, "pay for skipping");
 					need(offer.Cards.Select(id => CardDataManager.Instance.GetCard(id).Faction).All(f => f == Faction.Universal || (int)f == (int)nation), "a card this nation can't play");
 					need(offer.Stable == (run.Here.Stop == RunStop.Stable), "mounts for good outside a stable");
 					int size = run.Deck.Count;
@@ -180,13 +198,43 @@ public static class NationCheck
 					}
 					int take = random.Next(4);
 					RunRules.Take(run, take == 3 ? null : offer.Cards[take]);
-					need(run.Deck.Count == size + (take == 3 ? 0 : 1), "card not added");
+					need(run.Deck.Count == size + (take == 3 ? 0 : 1) && run.Silver == silver + (take == 3 ? offer.SkipPay : 0), "card not added");
 					continue;
 				}
 				List<int> choices = run.Choices();
 				RunRules.Enter(run, choices[random.Next(choices.Count)]);
 				if (run.Busy) need(run.Choices().Count == 1 && run.Choices()[0] == run.At, "can walk away from a fight");
 				if (!run.Busy) continue;
+				if (run.Here.Stop == RunStop.Paymaster)
+				{
+					need(run.Stock.Distinct().Count() == 2 && !run.Stock.Any(run.Artifacts.Contains), "a table of " + run.Stock.Count);
+					run.Silver += (seed % 3 == 0) ? 200 : 0;
+					int silver = run.Silver, cards = run.Deck.Count;
+					if (silver >= 60) { RunRules.Buy(run, run.Stock[0]); bought++; need(run.Stock.Count == 0 && run.Silver == silver - 60, "buying"); }
+					for (int price = 25; RunRules.CanDrop(run); price += 15)
+					{
+						silver = run.Silver;
+						RunRules.Drop(run, run.Deck[random.Next(run.Deck.Count)]);
+						dropped++;
+						need(run.Silver == silver - price && run.Deck.Count == --cards && run.Dropped == (price - 25) / 15 + 1, "dropping a card for " + (silver - run.Silver) + " instead of " + price);
+					}
+					need(run.Silver >= 0 && run.Deck.Count >= 8, "Silver " + run.Silver + ", " + run.Deck.Count + " cards");
+					RunRules.Leave(run);
+					need(!run.Busy && run.Stock.Count == 0, "leaving the Paymaster");
+					continue;
+				}
+				if (run.Here.Stop == RunStop.Forge)
+				{
+					var pairs = run.Deck.SelectMany(a => run.Deck.Where(b => RunRules.FusionOf(a, b) != Fusion.None).Select(b => new[] { a, b })).ToList();
+					need(pairs.All(p => RunRules.CanForge(run, p[0]) && RunRules.CanForge(run, p[1])), "a pair that can't be forged");
+					if (run.Silver < 30 || pairs.Count == 0) { RunRules.Leave(run); left++; continue; }
+					int silver = run.Silver, cards = run.Deck.Count;
+					RunCard[] pair = pairs[random.Next(pairs.Count)];
+					RunCard made = RunRules.Forge(run, pair[0], pair[1]);
+					forged++;
+					need(!run.Busy && run.Silver == silver - 30 && run.Deck.Count == cards - 1 && run.Deck.Contains(made) && !run.Deck.Contains(pair[0]) && !run.Deck.Contains(pair[1]) && made.ToCard().Form.GetScriptClass() != null, "forging");
+					continue;
+				}
 				if (run.Here.Stop == RunStop.Camp)
 				{
 					run.Health = 20;
@@ -195,7 +243,15 @@ public static class NationCheck
 					if (seed % 2 == 0) { RunRules.Rest(run); need(run.Health == 20 + run.MaxHealth * 30 / 100, "rest gives " + run.Health); }
 					else { RunRules.Train(run, card); need(card.ToCard().ATK > before.ATK && card.ToCard().DEF > before.DEF && !RunRules.CanTrain(card), "training"); }
 				}
-				else RunRules.Win(run, 25);
+				else
+				{
+					int silver = run.Silver;
+					RunStop kind = run.Here.Stop;
+					need(RunRules.EnemyHealth(run, run.Here) + (run.Artifacts.Contains(Artifact.BrokenCrown) && kind != RunStop.Battle ? 5 : 0) == (kind == RunStop.Boss ? 32 : kind == RunStop.Elite ? 14 + 3 * run.Here.Row : 10 + 2 * run.Here.Row), "enemy health");
+					RunRules.Win(run, 25);
+					need(run.Health == (run.Artifacts.Contains(Artifact.CursedThrone) ? 25 : run.Artifacts.Contains(Artifact.RationTin) ? 34 : 31), "health after a win " + run.Health);
+					need(run.Silver - silver == (kind == RunStop.Boss ? 0 : (kind == RunStop.Elite ? 40 : 20) + (run.Artifacts.Contains(Artifact.SilverTooth) ? 10 : 0)), "Silver for a win " + (run.Silver - silver));
+				}
 			}
 			need(run.End == RunEnd.Won, "ended " + run.End);
 			foreach (RunChestTier tier in Enum.GetValues(typeof(RunChestTier)))
@@ -217,9 +273,281 @@ public static class NationCheck
 			fewest = Math.Min(fewest, run.FightsWon);
 			most = Math.Max(most, run.FightsWon);
 		}
-		need(fewest >= 4 && most == 6, "fights per run " + fewest + " to " + most);
+		need(fewest >= 4 && most == 7, "fights per run " + fewest + " to " + most);
 		need(elites > RUNS / 2 && armories > RUNS / 2, "too few elites or armories");
-		if (bad == 0) report.AppendLine("OK " + RUNS + " expeditions: " + fewest + " to " + most + " fights, " + ((float)elites / RUNS).ToString("0.0") + " elites and " + ((float)armories / RUNS).ToString("0.0") + " armories and " + ((float)stables / RUNS).ToString("0.0") + " stables per map, " + saddled + " creatures saddled, " + gold + " gold cards in " + royal + " Royal chests, a rare card in " + 100 * rares / offers + "% of rewards");
+		if (bad == 0) report.AppendLine("OK " + RUNS + " expeditions: " + fewest + " to " + most + " fights, " + ((float)elites / RUNS).ToString("0.0") + " elites and " + ((float)armories / RUNS).ToString("0.0") + " armories and " + ((float)stables / RUNS).ToString("0.0") + " stables, " + ((float)paymasters / RUNS).ToString("0.0") + " Paymasters and " + ((float)forges / RUNS).ToString("0.0") + " Forges per map, " + saddled + " creatures saddled, " + bought + " artifacts bought, " + dropped + " cards dropped, " + forged + " forged and " + left + " times not, " + gold + " gold cards in " + royal + " Royal chests, a rare card in " + 100 * rares / offers + "% of rewards");
+		return bad;
+	}
+
+	// Every artifact: its words and picture, what it does in a battle, and that the enemy AI knows it.
+	private static int CheckArtifacts(StringBuilder report)
+	{
+		int bad = 0;
+		Action<string, bool> check = (what, ok) => { report.AppendLine((ok ? "OK " : "WRONG ") + what); if (!ok) bad++; };
+		GameState game = GameState.Instance;
+		PlayerType ai = PlayerType.Opponent, me = PlayerType.User;
+		int side = (int)me;
+		var decks = (Deck[])typeof(GameState).GetField("Decks", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(game);
+		Deck[] own = { decks[0], decks[1] };
+		LandscapeType[] before = Enumerable.Range(0, 4).Select(i => game.GetLane(me, i).Type).ToArray();
+		var said = new List<string>();
+		Action<Artifact, string> listen = (artifact, what) => said.Add(artifact + ": " + what);
+		Artifacts.Used += listen;
+
+		int written = 0;
+		var told = new HashSet<string>();
+		foreach (Artifact artifact in Enum.GetValues(typeof(Artifact)))
+		{
+			if (artifact == Artifact.None) continue;
+			string text = Artifacts.Text(artifact), flavor = Artifacts.Flavor(artifact);
+			if (!text.EndsWith(".") || text.Length > 90 || Said(flavor).Split(' ').Length > 18 || !told.Add(flavor) || !told.Add(text) || !told.Add(Artifacts.Name(artifact))) check("writing rules: " + artifact + ": " + text + " / " + flavor, false);
+			else if (CardText.Notes(artifact).Contains("MISSING")) check("missing text in the notes of " + artifact, false);
+			else if (Resources.Load<Sprite>("Expedition/" + artifact) == null) check("picture of " + artifact, false);
+			else written++;
+		}
+		check("24 artifacts with words and a picture: " + written, written == 24);
+		foreach (string picture in new[] { "Silver", "StopArmory", "StopStable", "StopCamp", "StopPaymaster", "StopForge", "Paymaster", "Smith" })
+			if (Resources.Load<Sprite>("Expedition/" + picture) == null) check("picture " + picture, false);
+		foreach (string sound in new[] { "Hammer", "Forged", "Silver", "Artifact" })
+			if (Resources.Load<AudioClip>("ExpeditionSounds/" + sound) == null) check("sound " + sound, false);
+		check("eight for the nations, eight common, five uncommon, three rare", new[] { ArtifactRarity.Nation, ArtifactRarity.Common, ArtifactRarity.Uncommon, ArtifactRarity.Rare }
+			.Select(r => Enum.GetValues(typeof(Artifact)).Cast<Artifact>().Count(a => a != Artifact.None && Artifacts.Rarity(a) == r)).SequenceEqual(new[] { 8, 8, 5, 3 }) && NationExtensions.Nations.Select(Artifacts.StartOf).Distinct().Count() == 8);
+
+		Action<Artifact[]> begin = list =>
+		{
+			foreach (PlayerType p in new[] { ai, me })
+			{
+				for (int i = 0; i < 4; i++) game.GetLane(p, i).Scripts[0] = game.GetLane(p, i).Scripts[1] = null;
+				NationTraits.StartTurn(game, p);
+				game.UndyingUsed[(int)p] = false;
+				game.GetHand(p).Clear();
+				game.GetDiscardPile(p).Clear();
+				game.SetMagicPoints(p, 6);
+				decks[(int)p] = new Deck();
+				for (int i = 0; i < 12; i++) decks[(int)p].AddCard(GearItem("WarBanner"));
+			}
+			game.SetHealth(25, 25);
+			said.Clear();
+			Artifacts.Begin(list, me);
+		};
+		Func<Artifact, Artifact[]> only = a => new[] { a };
+		Func<PlayerType, int> hand = p => game.GetHand(p).Count;
+		// Drawing needs the hand on the screen for the player, so the enemy stands in.
+		Action swap = Artifacts.SwapSeats;
+		// The hand and the health bars are not on this stage.
+		Action<Action> quietly = act => { try { act(); } catch (NullReferenceException e) { if (!e.StackTrace.Contains("DealDamage") && !e.StackTrace.Contains("UpdateText") && !e.StackTrace.Contains("PlaceCardInHand")) throw; } };
+		CreatureScript one, two, foe;
+
+		begin(only(Artifact.TowerShield));
+		one = Put(me, 0, Faction.Plains, 5, 10); two = Put(me, 1, Faction.Plains, 5, 10);
+		int plain = NationTraits.WallAllies(two);
+		Artifacts.Played(one); Artifacts.Played(two);
+		check("Tower Shield: the first creature counts twice", NationTraits.WallAllies(two) == plain + 1 && NationTraits.WallAllies(one) == 1);
+
+		begin(only(Artifact.MuddyBoots));
+		one = Put(me, 0, Faction.Emerald, 10, 10); foe = Put(ai, 0, Faction.Universal, 1, 90);
+		int doubled = NationTraits.AttackDamage(one, foe);
+		one.HasAttacked = false;
+		int normal = NationTraits.AttackDamage(one, foe);
+		check("Muddy Boots: " + doubled + ", then " + normal, doubled == 2 * normal && normal > 10 && Artifacts.IsSpent(Artifact.MuddyBoots));
+		begin(only(Artifact.MuddyBoots));
+		one = Put(ai, 0, Faction.Emerald, 10, 10); foe = Put(me, 0, Faction.Universal, 1, 90);
+		check("... not for the enemy", NationTraits.AttackDamage(one, foe) == normal);
+
+		begin(new[] { Artifact.CaravanBell, Artifact.WarMap, Artifact.GeneralsWhistle });
+		swap();
+		quietly(() => Artifacts.StartTurn(game, me));
+		check("the other side's turn gives nothing", said.Count == 0 && game.GetMagicPoints(me) == 6);
+		quietly(() => Artifacts.StartTurn(game, ai));
+		check("Caravan Bell and War Map: once, on the first turn", game.GetMagicPoints(ai) == 8 && hand(ai) == 1);
+		quietly(() => Artifacts.StartTurn(game, ai));
+		check("... nothing on the second", game.GetMagicPoints(ai) == 8 && hand(ai) == 1);
+		quietly(() => Artifacts.StartTurn(game, ai));
+		check("General's Whistle: 2 cards on the third", hand(ai) == 3);
+		quietly(() => Artifacts.StartTurn(game, ai));
+		check("... and no more", hand(ai) == 3);
+
+		begin(new[] { Artifact.CursedThrone, Artifact.EmptyChair });
+		swap();
+		quietly(() => Artifacts.StartTurn(game, ai)); quietly(() => Artifacts.StartTurn(game, ai));
+		check("Cursed Throne and Empty Chair: every turn", game.GetMagicPoints(ai) == 8 && hand(ai) == 2);
+
+		begin(only(Artifact.SecondCoffin));
+		one = Put(me, 0, Faction.Swamp, 5, 10);
+		one.TakeDamage(null, 50);
+		bool first = one.Health > 0 && !game.UndyingUsed[side];
+		one.TakeDamage(null, 50);
+		bool second = one.Health > 0 && game.UndyingUsed[side];
+		one.TakeDamage(null, 50);
+		check("Second Coffin: Undying twice, then no more", first && second && one.Health <= 0);
+
+		begin(only(Artifact.CrackedHorn));
+		one = Put(me, 0, Faction.Frostfang, 5, 10); two = Put(me, 1, Faction.Frostfang, 5, 1);
+		Artifacts.Played(one); Artifacts.Played(two);
+		check("Cracked Horn: 1 Damage, never the last point", one.Damage == 1 && two.Damage == 0);
+
+		begin(only(Artifact.CaptainsLedger));
+		swap();
+		one = Put(ai, 0, Faction.Sapphire, 90, 10); foe = Put(me, 0, Faction.Corn, 1, 5);
+		foe.TakeDamage(one, 90);
+		quietly(() => NationTraits.AfterFight(game, one, foe));
+		check("Captain's Ledger: 2 cards for the first Plunder: " + hand(ai), hand(ai) == 2);
+
+		begin(only(Artifact.PracticeMat));
+		one = Play("BonePicker", me, 0);
+		int floop = one.DetermineFloopCost();
+		Artifacts.Flooped(me);
+		check("Practice Mat: a free Floop, then " + one.DetermineFloopCost(), floop == 0 && one.DetermineFloopCost() > 0);
+
+		Func<Artifact[], int> bombs = list =>
+		{
+			begin(list);
+			one = Put(me, 1, Faction.Cotton, 5, 10); foe = Put(ai, 1, Faction.Corn, 1, 50);
+			quietly(() => NationTraits.AfterFight(game, one, foe));
+			return 25 - game.GetHealth(ai);
+		};
+		int few = bombs(new Artifact[0]), many = bombs(only(Artifact.BombRack));
+		check("Bomb Rack: " + few + " -> " + many, many == few + 1);
+
+		begin(only(Artifact.OldWhetstone));
+		one = Put(me, 0, Faction.Universal, 5, 10); two = Put(me, 1, Faction.Universal, 5, 10);
+		Artifacts.Played(one); Artifacts.Played(two);
+		check("Old Whetstone: +3 Attack for the first one only", one.ATK == 8 && two.ATK == 5);
+
+		begin(only(Artifact.DentedHelmet));
+		check("Dented Helmet: 10 is 6, then 10", Artifacts.GuardHero(me, 0) == 0 && Artifacts.GuardHero(ai, 10) == 10 && Artifacts.GuardHero(me, 10) == 6 && Artifacts.GuardHero(me, 10) == 10);
+		begin(only(Artifact.DentedHelmet));
+		check("... 3 is 0", Artifacts.GuardHero(me, 3) == 0);
+
+		begin(only(Artifact.RainBarrel));
+		check("Rain Barrel: once", !Artifacts.StopsHunger(ai) && Artifacts.StopsHunger(me) && !Artifacts.StopsHunger(me));
+
+		begin(new[] { Artifact.SpareSaddle, Artifact.MasonsToolbox, Artifact.CarrierPigeon });
+		CardForm mount = CardDataManager.Instance.GetCard("Spell_Mount_Raptor"), house = CardDataManager.Instance.GetCard("Building_NC6_Smithy"), spell = CardDataManager.Instance.GetCard("Spell_NC7_Fireball", false) ?? CardDataManager.Instance.GetCards(CardType.Spell).First(c => c.ID.Contains("_NC7_") && c.Cost > 1);
+		CardForm banner = GearItem("WarBanner").Form;
+		check("Spare Saddle and Mason's Toolbox: 1 less, only for you", mount.DetermineCost(me) == mount.Cost - 1 && house.DetermineCost(me) == house.Cost - 1 && mount.DetermineCost(ai) == mount.Cost && house.DetermineCost(ai) == house.Cost);
+		bool free = spell.DetermineCost(me) == 0 && banner.DetermineCost(me) == banner.Cost && spell.DetermineCost(ai) == spell.Cost;
+		Artifacts.Paid(me, mount); Artifacts.Paid(me, banner);
+		free &= spell.DetermineCost(me) == 0;
+		Artifacts.Paid(me, spell);
+		check("Carrier Pigeon: the first Spell is free, gear and mounts are none", free && spell.DetermineCost(me) == spell.Cost);
+
+		begin(only(Artifact.ButchersHook));
+		foe = Put(ai, 0, Faction.Corn, 1, 5);
+		game.SetHealth(me, 20);
+		quietly(() => Artifacts.Fallen(game, foe));
+		int healed = game.GetHealth(me);
+		quietly(() => Artifacts.Fallen(game, Put(me, 0, Faction.Corn, 1, 5)));
+		check("Butcher's Hook: heals for the enemy's creatures", healed == 21 && game.GetHealth(me) == 21);
+		game.SetHealth(me, 25);
+		quietly(() => Artifacts.Fallen(game, foe));
+		check("... not above the maximum", game.GetHealth(me) == 25);
+
+		begin(only(Artifact.BlackFlag));
+		one = Put(me, 0, Faction.Universal, 5, 10); two = Put(me, 1, Faction.Universal, 5, 2); foe = Put(ai, 0, Faction.Universal, 5, 10);
+		check("Black Flag: +3 Attack, -2 Defense, never the last point", one.ATK == 8 && one.DEF == 8 && two.DEF == 1 && foe.ATK == 5 && foe.DEF == 10);
+
+		begin(Enum.GetValues(typeof(Artifact)).Cast<Artifact>().Where(a => a != Artifact.None).ToArray());
+		Artifacts.End();
+		check("nothing is left after the battle", Put(me, 0, Faction.Universal, 5, 10).ATK == 5 && !Artifacts.Has(side, Artifact.BlackFlag) && spell.DetermineCost(me) == spell.Cost);
+
+		// What the AI expects is what then happens, with every artifact and for every nation; and looking changes nothing.
+		int wrong = 0, moved = 0;
+		foreach (Artifact artifact in Enum.GetValues(typeof(Artifact)))
+			foreach (LandscapeType a in NationExtensions.Nations)
+				foreach (LandscapeType b in NationExtensions.Nations)
+				{
+					if (artifact == Artifact.None) continue;
+					begin(only(artifact));
+					CreatureScript attacker = Put(me, 1, (Faction)a, 10, 40), target = Put(ai, 2, (Faction)b, 5, 90);
+					Put(me, 0, (Faction)a, 1, 40);
+					attacker.Damage = 3;
+					int expected = BoardForecast.Hit(attacker, target);
+					BoardForecast.Score(game, ai);
+					if (said.Count > 0) { moved++; report.AppendLine("thinking uses up " + said[0]); }
+					target.TakeDamage(attacker, NationTraits.AttackDamage(attacker, target));
+					if (target.DamageLastTurn != expected) { wrong++; report.AppendLine(artifact + ", " + a + " hits " + b + ": forecast " + expected + ", real " + target.DamageLastTurn); }
+				}
+		check("forecast equals the real damage for all 64 matchups and 24 artifacts", wrong == 0 && moved == 0);
+
+		Artifacts.Used -= listen;
+		begin(new Artifact[0]);
+		Artifacts.End();
+		foreach (PlayerType p in new[] { ai, me }) { game.GetHand(p).Clear(); for (int i = 0; i < 4; i++) game.GetLane(p, i).Scripts[0] = null; }
+		decks[0] = own[0]; decks[1] = own[1];
+		return bad;
+	}
+
+	// What comes out of the Forge, on paper and on the board.
+	private static int CheckForge(StringBuilder report)
+	{
+		int bad = 0;
+		Action<string, bool> check = (what, ok) => { report.AppendLine((ok ? "OK " : "WRONG ") + what); if (!ok) bad++; };
+		GameState game = GameState.Instance;
+		PlayerType me = PlayerType.User;
+		Func<string, RunCard> card = id => new RunCard(id);
+		const string BONE = "Creature_NC4_BonePicker", COOK = "Creature_NC5_CampCook", GEAR = "Spell_Gear_WarBanner";
+		Func<RunCard, CreatureScript> stand = c =>
+		{
+			game.GetLane(me, 0).Scripts[0] = null;
+			CardItem item = c.ToCard();
+			var script = (CreatureScript)item.Form.InstanceScript();
+			script.Data = item; script.Owner = me; script.GameInstance = game; script.CurrentLane = game.GetLane(me, 0);
+			script.CurrentLane.Scripts[0] = script;
+			Gears.Arrive(script);
+			return script;
+		};
+
+		CardItem plain = card(BONE).ToCard();
+		RunCard veteran = RunRules.Forged(card(BONE), card(BONE));
+		CardItem strong = veteran.ToCard();
+		check("Veteran: " + plain.ATK + "/" + plain.DEF + " -> " + strong.ATK + "/" + strong.DEF + ", same cost", strong.ATK == plain.ATK + Mathf.CeilToInt(plain.ATK * 0.6f) && strong.DEF == plain.DEF + Mathf.CeilToInt(plain.DEF * 0.6f) && strong.Form.Cost == plain.Form.Cost && strong.Form.Name == "Veteran " + plain.Form.Name);
+		check("... the ordinary card stays as it was", card(BONE).ToCard().ATK == plain.ATK && CardDataManager.Instance.GetCard(BONE).Name == plain.Form.Name);
+		check("... not twice", RunRules.FusionOf(veteran, card(BONE)) == Fusion.None && RunRules.FusionOf(card(BONE), veteran) == Fusion.None);
+		RunCard left = card(BONE), right = card(BONE);
+		left.Trained = true; right.Mount = "Spell_Mount_Raptor"; right.Gear = GEAR;
+		RunCard both = RunRules.Forged(left, right);
+		check("... keeps training, mount and gear of both", both.Trained && both.Mount == right.Mount && both.Gear == GEAR && !left.Veteran);
+
+		RunCard armed = RunRules.Forged(card(BONE), card(GEAR));
+		CreatureScript wearer = stand(armed);
+		check("Gear: worn on arrival, and named on the card", wearer.Gear == Gear.WarBanner && armed.ToCard().Description.Contains("War Banner"));
+		game.GetHand(me).Clear(); game.GetDiscardPile(me).Clear();
+		Gears.Drop(wearer);
+		check("... never becomes a card", game.GetHand(me).Count == 0 && game.GetDiscardPile(me).Count == 0);
+		check("... only one, and gear can't wear gear", RunRules.FusionOf(armed, card("Spell_Gear_VenomFang")) == Fusion.None && RunRules.FusionOf(card(GEAR), card(GEAR)) == Fusion.None && RunRules.FusionOf(card(GEAR), card(BONE)) == Fusion.None);
+
+		RunCard mixed = RunRules.Forged(card(BONE), card(COOK));
+		CreatureScript cook = stand(mixed);
+		CardForm from = CardDataManager.Instance.GetCard(COOK);
+		check("Floop: its own body, the other's skill", cook.ATK == plain.ATK && cook.DEF == plain.DEF && cook.GetType() == from.GetScriptClass() && cook.Data.Form.Faction == plain.Form.Faction && cook.Data.Form.Name == "Reforged " + plain.Form.Name);
+		check("... not twice", RunRules.FusionOf(mixed, card("Creature_NC4_BonePicker")) != Fusion.Floop);
+		int tried = 0;
+		foreach (CardForm a in CardDataManager.Instance.GetCards(CardType.Creature).Where(c => c.Quality == Quality.Standard))
+			foreach (CardForm b in CardDataManager.Instance.GetCards(CardType.Creature).Where(c => c.Quality == Quality.Standard))
+			{
+				if (RunRules.FusionOf(card(a.ID), card(b.ID)) != Fusion.Floop) continue;
+				CardItem made = RunRules.Forged(card(a.ID), card(b.ID)).ToCard();
+				string rule = CardText.Keywords(a), text = made.Description;
+				string floop = new CardItem(b).Description.Split('\n')[0];
+				int cost = b.FloopCost + (b.Faction == Faction.Corn && a.Faction != Faction.Corn && b.FloopCost > 0 ? 1 : 0);
+				if (text.Split('\n')[0] != floop || text.Contains("<") || (rule.Length > 0 && !text.EndsWith(rule)) || made.Form.FloopCost < 1 || made.Form.GetScriptClass() != b.GetScriptClass() || CardText.Notes(made).Contains("MISSING")) { check("text of " + a.ID + " with the Floop of " + b.ID + ": " + text, false); if (bad > 10) return bad; }
+				tried++;
+			}
+		check(tried + " creatures with the Floop of another read as they should", tried > 5000);
+
+		RunCard odd = card(BONE);
+		odd.Floop = "Creature_Gone";
+		check("a card that is gone makes the run unusable, not a crash", !odd.IsUsable() && mixed.IsUsable() && both.IsUsable());
+		RunCard kept = JsonUtility.FromJson<RunCard>(JsonUtility.ToJson(mixed)), old = JsonUtility.FromJson<RunCard>("{\"Id\":\"" + BONE + "\",\"Trained\":true,\"Mount\":\"\"}");
+		check("saved and loaded, also from before the Forge", kept.ToCard().Description == mixed.ToCard().Description && old.ToCard().Form == plain.Form && old.IsUsable());
+		string now = JsonUtility.ToJson(RunRules.Begin(LandscapeType.Swamp, 5));
+		string then = System.Text.RegularExpressions.Regex.Replace(now, "\"Silver\":.*?\"Dropped\":0,", string.Empty);
+		RunState loaded = JsonUtility.FromJson<RunState>(then);
+		RunRules.Enter(loaded, loaded.Choices()[0]);
+		RunRules.Win(loaded, 30);
+		check("an Expedition saved before there was Silver goes on", then != now && loaded.Artifacts.Count == 0 && loaded.Silver == 20 && loaded.Offers.Count == 1);
+		game.GetLane(me, 0).Scripts[0] = null;
 		return bad;
 	}
 

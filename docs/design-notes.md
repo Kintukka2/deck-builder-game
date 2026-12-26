@@ -90,8 +90,8 @@ Where the ideas come from:
 
 ## Next
 
-Two more stops for the Expedition: the Forge (fuse two cards into one) and a place to remove cards. Then artifacts
-that last a whole run, and starting decks unlocked by playing.
+Named recipes at the Forge: certain pairs make a card that exists nowhere else. Then starting decks unlocked by
+playing, and balance.
 
 Later: the campaign becomes a story mode with one chapter per nation. Until then it stays as it is, for
 collecting cards and practising.
@@ -103,9 +103,12 @@ deck and save file (`expedition.json`) and never touches coins, quests or the ca
 of a run adds to the collection.
 
 - Pick a nation: 12 cards (its cheap creatures, one big one, Spiked Barding, War Banner), 45 health, a commander.
-- The map has 7 steps: 4 with branches, then always one camp and the boss. A run is 4 to 6 fights.
-- Battle: one of three cards. Elite: tougher, with gear or a mount as well. Armory: gear without a fight.
+- The map has 8 steps: 6 with branches, then always one camp and the boss. A run is 4 to 7 fights, with at most three
+  quiet stops before the camp.
+- Battle: one of three cards. Elite: tougher, and one of two artifacts as well. Armory: gear without a fight.
 - Stablemaster: one of three mounts, without a fight. At least one on every map.
+- Paymaster and Forge: see below. Both are on every map, after two fights at the earliest.
+- Silver: 20 for a battle, 40 for an elite, 10 for leaving a card reward. It ends with the run.
 - Camp: heal 30%, or train one creature (+30% attack and health).
 - Wounds carry over, with 6 health back after a win. Losing a fight ends the run.
 - Out of cards: the discard pile is shuffled back in and hunger costs 2 health, then 4, then 6. No gems.
@@ -145,13 +148,75 @@ What it borrows, and from where:
 | Heal 30% or improve one card | [Slay the Spire's rest sites](https://slaythespire.wiki.gg/wiki/Rest_Sites), [Inscryption's campfire](https://inscryption.fandom.com/wiki/Act_I) |
 | One of three cards, and rare ones getting likelier until one shows up | [Slay the Spire's cards](https://slaythespire.wiki.gg/wiki/Cards) |
 | Every stop shows its enemy and reward before you choose | [Monster Train](https://www.pcgamer.com/monster-train-is-a-deckbuilder-that-tries-to-do-it-all-and-actually-pulls-it-off) |
-| Elite fights that give equipment | [Tape to Tape](https://www.shacknews.com/article/151132/tape-to-tape-review-score) |
+| Elite fights that give something lasting | [Tape to Tape](https://www.shacknews.com/article/151132/tape-to-tape-review-score) |
 
-Ideas kept for later: removing cards at a stop (Wildfrost), artifacts and unlocks after a lost run
-(Tape to Tape), three acts.
+Ideas kept for later: named recipes at the Forge, unlocks after a lost run (Tape to Tape), three acts.
 
 The rules and all numbers are in `RunRules.cs`, the map in `RunMap.cs`, the screens in `RunScreen.cs`. The numbers
-are rough: the AI playing its cards well but choosing paths and rewards at random wins about 40% of its runs and loses the first fight 1% of the time.
+are rough: the AI playing its cards well but choosing paths and rewards at random wins about 54% of its runs (40% before artifacts and the new stops) and loses the first fight 1% of the time.
+
+### Artifacts
+
+Bonuses for the whole army that last until the run ends. A nation starts with its own. An elite offers one of two,
+the Paymaster sells one of two. Half of those are common, a third uncommon, a sixth rare. In battle they stand in a
+column on the left, jump when they do something and go grey when they are used up.
+
+| Artifact | Kind | Effect |
+|---|---|---|
+| Tower Shield | Iron | The first creature you play each battle counts twice for Shield Wall |
+| Muddy Boots | Emerald | Your first Ambush each battle deals double Damage |
+| Caravan Bell | Ivory | Start each battle with 2 more Magic Points |
+| Second Coffin | Pale | Undying works twice each battle |
+| Cracked Horn | Frostfang | Your creatures take 1 Damage when you play them, which starts their Blood Rage |
+| Captain's Ledger | Sapphire | Your first Plunder each battle draws 1 more card |
+| Practice Mat | Jade | Your first Floop each battle is free |
+| Bomb Rack | Skybound | Bombing Run deals 1 more Damage |
+| Ration Tin | Common | Heal 3 more after each win |
+| Silver Tooth | Common | 10 more Silver after each win |
+| War Map | Common | 1 more card at the start of each battle |
+| Old Whetstone | Common | The first creature you play each battle gains +3 Attack |
+| Dented Helmet | Common | The first attack on your Hero each battle deals 4 less |
+| Rain Barrel | Common | The first hunger each battle deals no Damage |
+| Lucky Claw | Common | Card rewards show 4 cards |
+| Spare Saddle | Common | Mounts cost 1 less |
+| Mason's Toolbox | Uncommon | Buildings cost 1 less |
+| General's Whistle | Uncommon | 2 cards at the start of your third turn |
+| Carrier Pigeon | Uncommon | Your first Spell each battle is free (gear and mounts are not Spells here) |
+| Broken Crown | Uncommon | Elites and the boss start with 5 less health |
+| Butcher's Hook | Uncommon | Heal 1 when you destroy a creature |
+| Cursed Throne | Rare | 1 more Magic Point each turn, but no healing after wins |
+| Black Flag | Rare | Your creatures have +3 Attack and -2 Defense |
+| Empty Chair | Rare | 1 more card each turn, but 10 less maximum health |
+
+`Artifacts.cs` has the words and the effects, `ArtifactBar.cs` the column in battle. The enemy AI reckons with them
+(`BoardForecast.cs`). A new artifact goes at the end of the list, because saved runs store its number, and needs a
+picture.
+
+### The Paymaster
+
+A card leaves your army for good: 25 Silver, then 40, then 55. As often as you can pay, but never below 8 cards. The
+price stays up for the rest of the run, as at [Slay the Spire's merchant](https://slaythespire.wiki.gg/wiki/The_Merchant)
+(75 gold, 25 more each time). Or buy one of two artifacts for 60.
+
+### The Forge
+
+One fusion a visit, for 30 Silver. The second card is used up.
+
+| Cards | Result |
+|---|---|
+| Two of the same creature | A Veteran: 60% more Attack and Defense, same cost. It keeps the training, mount and gear of both. Once |
+| A creature and gear | It wears that gear in every battle, free. The gear never goes back to your hand. One piece |
+| Two different creatures | The first keeps its Attack, Defense and trait, and gets the Floop of the second. Once |
+
+Two copies in one come from [Inscryption's Mycologists](https://primagames.com/gaming/inscryption-map-symbols-act-1-guide),
+passing on an ability from [Monster Train](https://baalorlord.tv/commands/infuse). The pages are in `RunStops.cs`.
+The numbers for Silver, prices and fusions are at the top of `RunRules.cs`, all first guesses.
+
+### Our own pictures
+
+The artifacts, Silver, the stop icons, the Paymaster and the smith are ours. `art/expedition/draw.py` draws them, in
+the thick outlines and flat colours of the game. Run it again after a change; it needs Python, and Node with Playwright.
+The sounds are the port's (`patches/025-expedition-stops.sh`), its code changes are in the `.patch` of that name.
 
 ### Mount cards and the Stablemaster
 

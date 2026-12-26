@@ -1,0 +1,126 @@
+--- a/Assets/Scripts/Assembly-CSharp/CardForm.cs
++++ b/Assets/Scripts/Assembly-CSharp/CardForm.cs
+@@ -59,6 +59,12 @@
+ 
+ 	public string ShortHand { get; set; }
+ 
++	// A card of its own that can be changed without touching the others like it.
++	public CardForm Copy()
++	{
++		return (CardForm)MemberwiseClone();
++	}
++
+ 	public Type GetScriptClass()
+ 	{
+ 		Type type = System.Type.GetType(ScriptName);
+--- a/Assets/Scripts/Assembly-CSharp/CardItem.cs
++++ b/Assets/Scripts/Assembly-CSharp/CardItem.cs
+@@ -28,6 +28,12 @@
+ 	// The mount a Stablemaster gave this creature for the rest of an Expedition, or null.
+ 	public CardForm Saddled { get; set; }
+ 
++	// The gear this creature wears in every battle of an Expedition, or null.
++	public CardForm Riveted { get; set; }
++
++	// The card of an Expedition this was made from, or null.
++	public RunCard Recruit { get; set; }
++
+ 	public int ATK
+ 	{
+ 		get
+@@ -89,7 +95,7 @@
+ 	{
+ 		get
+ 		{
+-			return Form.RawDescription.Replace("<val1>", Val1.ToString()).Replace("<val2>", Val2.ToString()) + Mounts.DescribeSaddle(this);
++			return Form.RawDescription.Replace("<val1>", Val1.ToString()).Replace("<val2>", Val2.ToString()) + Mounts.DescribeSaddle(this) + Gears.DescribeRivet(this);
+ 		}
+ 	}
+ 
+--- a/Assets/Scripts/Assembly-CSharp/CardScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/CardScript.cs
+@@ -172,7 +172,7 @@
+ 		{
+ 			num = 0;
+ 		}
+-		return num;
++		return Artifacts.Cost(player, card, num);
+ 	}
+ 
+ 	public int DetermineFloopCost()
+@@ -188,7 +188,7 @@
+ 		{
+ 			num2 = 0;
+ 		}
+-		return num2;
++		return Artifacts.FloopCost(Owner, num2);
+ 	}
+ 
+ 	public static bool CanPlay(PlayerType player, int lane, CardForm card)
+--- a/Assets/Scripts/Assembly-CSharp/CreatureBattleScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/CreatureBattleScript.cs
+@@ -102,6 +102,7 @@
+ 		else
+ 		{
+ 			int damage = Gears.RollCrit(creature, NationTraits.AttackDamage(creature, null) - GameInstance.GetATKPenalty(Player));
++			damage = Artifacts.GuardHero(!Player, damage);
+ 			GameInstance.DealDamage(!Player, damage, lane.Index);
+ 			Gears.Drain(creature, damage);
+ 			Buildings.AfterHeroHit(creature, damage);
+--- a/Assets/Scripts/Assembly-CSharp/GameState.cs
++++ b/Assets/Scripts/Assembly-CSharp/GameState.cs
+@@ -1021,6 +1021,7 @@
+ 		if (!Stealing)
+ 		{
+ 			int num = card.Form.DetermineCost(player);
++			Artifacts.Paid(player, card.Form);
+ 			int num2 = SpellPoints[(int)player] - num;
+ 			if (num2 >= 0)
+ 			{
+@@ -1142,6 +1143,8 @@
+ 		cardScript.OnSummon();
+ 		if (card.Form.Type == CardType.Creature)
+ 		{
++			Gears.Arrive(cardScript as CreatureScript);
++			Artifacts.Played(cardScript as CreatureScript);
+ 			CreaturesSummoned[(int)player]++;
+ 			VOManager.Instance.PlayEvent(player, VOEvent.PlayCreature);
+ 		}
+@@ -1202,6 +1205,10 @@
+ 	public void FinishSummoning(CardScript script)
+ 	{
+ 		CreatureScript risen = script as CreatureScript;
++		if (risen != null && risen.GearCard != null)
++		{
++			GearTag.Watch(risen);
++		}
+ 		if (risen != null && risen.Risen)
+ 		{
+ 			risen.Risen = false;
+@@ -1264,6 +1271,7 @@
+ 	{
+ 		CardScript cardScript = Lanes[(int)player, lane].Scripts[(int)type];
+ 		AddMagicPoints(player, -cardScript.DetermineFloopCost());
++		Artifacts.Flooped(player);
+ 		FloopCountTurn[(int)player]++;
+ 		FloopCountGame[(int)player]++;
+ 		cardScript.Floop();
+@@ -1957,6 +1965,7 @@
+ 				phaseMgr.Phase = BattlePhase.OutOfCards;
+ 			}
+ 		}
++		Artifacts.StartTurn(this, player);
+ 		QuestEarningManager.GetInstance().dropedThisBattle = false;
+ 	}
+ 
+--- a/Assets/Scripts/Assembly-CSharp/PanelManagerBattle.cs
++++ b/Assets/Scripts/Assembly-CSharp/PanelManagerBattle.cs
+@@ -267,7 +267,7 @@
+ 				uILabel.text = card.Description + Gears.DescribeBearer(card);
+ 				break;
+ 			case "Name_Label":
+-				uILabel.text = card.Form.Name;
++				CardName.Write(uILabel, card.Form.Name);
+ 				break;
+ 			case "Faction_Label":
+ 				uILabel.text = card.Form.Faction.ToString();

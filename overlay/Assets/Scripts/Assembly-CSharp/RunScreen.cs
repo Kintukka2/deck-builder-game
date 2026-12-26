@@ -6,13 +6,14 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 // The Expedition: a roguelite mode next to the campaign. This is everything the player sees of it outside
-// battle: choosing a nation, the map, rewards, the camp, the end and the chests. The rules are in RunRules.
-public class RunScreen : MonoBehaviour
+// battle: choosing a nation, the map, rewards, the camp, the end and the chests. The Paymaster, the Forge and
+// artifacts are in RunStops.cs. The rules are in RunRules.
+public partial class RunScreen : MonoBehaviour
 {
 	private const float WIDTH = 1280f;
 	private const float HEIGHT = 720f;
-	private const float MAP_WIDTH = 830f;
-	private const float MAP_X = -205f;
+	private const float MAP_WIDTH = 866f;
+	private const float MAP_X = -186f;
 	private const float MAP_Y = -10f;
 
 	// Set when a fight ends: the menu opens straight on the run.
@@ -33,7 +34,14 @@ public class RunScreen : MonoBehaviour
 	private static readonly Dictionary<RunStop, string> StopIcons = new Dictionary<RunStop, string>
 	{
 		{ RunStop.Battle, "Combat_Icon_ATK" }, { RunStop.Elite, "UI_Star_Full" }, { RunStop.Boss, "GsSkull" },
-		{ RunStop.Armory, "UI_Anvil" }, { RunStop.Stable, RunWidgets.DINO }, { RunStop.Camp, "Heart" }
+		{ RunStop.Armory, "StopArmory" }, { RunStop.Stable, "StopStable" }, { RunStop.Camp, "StopCamp" },
+		{ RunStop.Paymaster, "StopPaymaster" }, { RunStop.Forge, "StopForge" }
+	};
+
+	private static readonly Dictionary<RunStop, Color> StopColors = new Dictionary<RunStop, Color>
+	{
+		{ RunStop.Armory, new Color(0.7f, 0.72f, 0.76f) }, { RunStop.Stable, Stall }, { RunStop.Camp, new Color(0.95f, 0.6f, 0.25f) },
+		{ RunStop.Paymaster, new Color(0.93f, 0.85f, 0.55f) }, { RunStop.Forge, new Color(0.92f, 0.5f, 0.32f) }
 	};
 
 	public bool IsOpen { get; private set; }
@@ -177,13 +185,22 @@ public class RunScreen : MonoBehaviour
 		{
 			ShowCamp();
 		}
+		else if (Run.Busy && Run.Here.Stop == RunStop.Paymaster)
+		{
+			ShowPaymaster();
+		}
+		else if (Run.Busy && Run.Here.Stop == RunStop.Forge)
+		{
+			ShowForge(null, null);
+		}
 		else
 		{
 			ShowMap();
 		}
 	}
 
-	private Transform NewPage(string name, string title)
+	// status: with the player's health, Silver, army and artifacts around the title.
+	private Transform NewPage(string name, string title, bool status = false)
 	{
 		if (page != null)
 		{
@@ -208,8 +225,13 @@ public class RunScreen : MonoBehaviour
 			wood.color = new Color(0.62f, 0.58f, 0.6f);
 			wood.raycastTarget = false;
 		}
-		RunWidgets.Panel(root, "Plate", "SilverPlate", 0f, 324f, 660f, 62f, RunWidgets.Slate, 1.4f).raycastTarget = false;
-		RunWidgets.Sign(root, title, 0f, 325f, 570f, 46f, 34, RunWidgets.Gold);
+		float middle = status ? 32f : 0f, width = status ? 586f : 660f;
+		RunWidgets.Panel(root, "Plate", "SilverPlate", middle, 324f, width, 62f, RunWidgets.Slate, 1.4f).raycastTarget = false;
+		RunWidgets.Sign(root, title, middle, 325f, width - 90f, 46f, 34, RunWidgets.Gold);
+		if (status)
+		{
+			ShowStatus(root);
+		}
 		return root;
 	}
 
@@ -239,7 +261,13 @@ public class RunScreen : MonoBehaviour
 			+ "\n" + NationTraits.DescribeStrengths(picked)
 			+ "\n\nStart with 12 cards and " + RunRules.START_HEALTH + " health. Choose a path to the boss and add a card to your army after every win."
 			+ "\nDamage to your Hero carries over between battles. If your Hero falls, the expedition ends.";
-		RunWidgets.Sign(box.transform, text, 0f, 2f, 1110f, 158f, 22, Color.white);
+		RunWidgets.Sign(box.transform, text, -170f, 2f, 770f, 158f, 22, Color.white);
+		Artifact artifact = Artifacts.StartOf(picked);
+		RunWidgets.Panel(box.transform, "Line", "none", 232f, 0f, 3f, 150f, RunWidgets.Faded).raycastTarget = false;
+		RunWidgets.Badge(box.transform, artifact, 300f, 14f, 104f);
+		RunWidgets.Sign(box.transform, "Artifact", 300f, -56f, 110f, 22f, 17, RunWidgets.Faded);
+		RunWidgets.Sign(box.transform, Artifacts.Name(artifact), 462f, 46f, 196f, 34f, 24, RunWidgets.Gold);
+		RunWidgets.Sign(box.transform, Artifacts.Text(artifact), 462f, -18f, 196f, 90f, 19, Color.white, TextAnchor.UpperCenter);
 		RunWidgets.BigPush(root, "Begin", "March out", 110f, -300f, 200f, () =>
 		{
 			RunState.Current = RunRules.Begin(picked, new System.Random().Next(1, 1000000));
@@ -292,7 +320,8 @@ public class RunScreen : MonoBehaviour
 
 	private static Vector2 Spot(RunNode node)
 	{
-		float x = MAP_X - MAP_WIDTH / 2f + 70f + node.Row * (MAP_WIDTH - 140f) / (RunMap.ROWS - 1);
+		// A run saved before the map grew has fewer rows.
+		float x = MAP_X - MAP_WIDTH / 2f + 62f + node.Row * (MAP_WIDTH - 134f) / Run.Map.Max(other => other.Row);
 		bool alone = node.Stop == RunStop.Camp || node.Stop == RunStop.Boss;
 		var columns = Run.Map.Where(other => other.Stop != RunStop.Camp && other.Stop != RunStop.Boss).Select(other => other.Column);
 		float middle = (columns.Min() + columns.Max()) / 2f;
@@ -301,8 +330,7 @@ public class RunScreen : MonoBehaviour
 
 	private void ShowMap()
 	{
-		Transform root = NewPage("Map", "Expedition of the " + Run.Nation.NationName());
-		ShowStatus(root);
+		Transform root = NewPage("Map", "Expedition of the " + Run.Nation.NationName(), true);
 		RunWidgets.Panel(root, "Paper", "PopUpSprite_1", MAP_X, MAP_Y, MAP_WIDTH + 20f, 580f, RunWidgets.Parchment, 1.8f);
 		List<int> choices = Run.Choices();
 		for (int i = 0; i < Run.Map.Count; i++)
@@ -323,7 +351,7 @@ public class RunScreen : MonoBehaviour
 			ShowStop(root, i, choices.Contains(i));
 		}
 		ShowDetails(root);
-		RunWidgets.Push(root, "Give up", surrender ? "Click to confirm" : "Give up", -530f, -330f, 200f, 48f, surrender ? RunWidgets.Blood : RunWidgets.Faded, () =>
+		RunWidgets.Push(root, "Give up", surrender ? "Click to confirm" : "Give up", 526f, -330f, 200f, 48f, surrender ? RunWidgets.Blood : RunWidgets.Faded, () =>
 		{
 			if (surrender)
 			{
@@ -344,32 +372,29 @@ public class RunScreen : MonoBehaviour
 		RunNode node = Run.Map[index];
 		Vector2 spot = Spot(node);
 		bool done = Run.Visited.Contains(index) && !(Run.Busy && index == Run.At);
-		float size = (node.Stop == RunStop.Boss) ? 104f : 78f;
+		float size = (node.Stop == RunStop.Boss) ? 100f : 74f;
 		if (open)
 		{
 			RunWidgets.Box(root, "Open", spot.x, spot.y, size + 16f, size + 16f, (index == looking) ? RunWidgets.Blood : RunWidgets.Gold, true);
 		}
-		Color color = node.IsFight ? RunWidgets.NationColor(node.Enemy) : ((node.Stop == RunStop.Camp) ? new Color(0.95f, 0.6f, 0.25f) : ((node.Stop == RunStop.Stable) ? Stall : new Color(0.7f, 0.72f, 0.76f)));
+		Color color = node.IsFight ? RunWidgets.NationColor(node.Enemy) : StopColors[node.Stop];
 		// The game's hand-drawn disc has its own dark edge.
 		Image button = RunWidgets.Panel(root, "Stop " + index, "Stack_Circle", spot.x, spot.y, size + 4f, size + 4f, Color.white);
 		button.color = done ? Color.Lerp(color, RunWidgets.Faded, 0.7f) : color;
-		RunWidgets.Icon(button.transform, done ? "Craft_CheckMark" : StopIcons[node.Stop], 0f, size * 0.17f, size * 0.44f);
-		if (node.Stop == RunStop.Stable && !done)
+		RunWidgets.Icon(button.transform, done ? "Craft_CheckMark" : StopIcons[node.Stop], 0f, (node.IsFight || done) ? size * 0.14f : 0f, size * (node.IsFight || done ? 0.44f : 0.74f));
+		// A fight says what kind it is and names the enemy below. The other stops have a big picture and their name below.
+		if (node.IsFight || done)
 		{
-			RunWidgets.Portrait(button.transform, "CardArtAtlas", RunWidgets.DINO, 0f, size * 0.17f, size * 0.42f);
+			RunWidgets.Label(button.transform, done ? "Done" : node.Stop.ToString(), 0f, -size * 0.23f, size - 20f, 20f, 16, RunWidgets.Ink);
 		}
-		RunWidgets.Label(button.transform, done ? "Done" : node.Stop.ToString(), 0f, -size * 0.2f, size - 22f, 22f, 17, RunWidgets.Ink);
-		if (node.IsFight)
-		{
-			RunWidgets.Label(root, node.Enemy.NationName().Split(' ')[0], spot.x, spot.y - size / 2f - 15f, 110f, 22f, 17, RunWidgets.Ink);
-		}
+		RunWidgets.Label(root, node.IsFight ? node.Enemy.NationName().Split(' ')[0] : node.Stop.ToString(), spot.x, spot.y - size / 2f - 15f, 110f, 22f, 17, RunWidgets.Ink);
 		// Every stop can be looked at, so a path can be planned. Only open ones can be entered.
 		RunWidgets.Clickable(button, () => { looking = index; ShowMap(); });
 	}
 
 	private void ShowDetails(Transform root)
 	{
-		Image box = RunWidgets.Window(root, "Details", 428f, MAP_Y, 390f, 580f);
+		Image box = RunWidgets.Window(root, "Details", 443f, MAP_Y, 366f, 580f);
 		if (looking < 0)
 		{
 			RunWidgets.Sign(box.transform, "Choose where to go next.\n\nYou can look at any stop on the map to plan ahead.", 0f, 60f, 310f, 200f, 24, Color.white);
@@ -395,13 +420,17 @@ public class RunScreen : MonoBehaviour
 			return "No battle here.\n\nChoose 1 of 3 pieces of gear.";
 		case RunStop.Stable:
 			return "No battle here.\n\nThe Stablemaster offers 3 mounts. Add one to your army as a card, or give it to one of your creatures for the rest of the expedition.";
+		case RunStop.Paymaster:
+			return "No battle here.\n\nPay Silver to drop cards from your army, or to buy 1 of 2 artifacts.";
+		case RunStop.Forge:
+			return "No battle here.\n\nPay " + RunRules.FORGE_PRICE + " Silver to make one card out of two. A creature can become a Veteran, wear gear in every battle or learn another creature's Floop.";
 		case RunStop.Camp:
 			return "The last stop before the boss.\n\nHeal " + Run.MaxHealth * RunRules.REST_PERCENT / 100 + " health, or train one of your creatures.";
 		}
 		string kind = (node.Stop == RunStop.Boss) ? "The boss.\nDefeat it to win the expedition." : ((node.Stop == RunStop.Elite) ? "An elite battle.\nStronger creatures, with gear and a mount." : "A battle.");
 		string prize = (node.Stop == RunStop.Boss) ? string.Empty : ((node.Stop == RunStop.Elite)
-			? "\n\nReward: 1 of 3 cards (rare ones are more likely), then gear or a mount." : "\n\nReward: 1 of 3 cards.");
-		return kind + "\nEnemy health: " + RunRules.EnemyHealth(node) + "\n\n" + NationTraits.Describe((Faction)node.Enemy) + "\n\n" + Matchup(node.Enemy) + prize;
+			? "\n\nReward: " + RunRules.ELITE_SILVER + " Silver, 1 of 3 cards (rare ones are more likely) and 1 of 2 artifacts." : "\n\nReward: " + RunRules.WIN_SILVER + " Silver and 1 of 3 cards.");
+		return kind + "\nEnemy health: " + RunRules.EnemyHealth(Run, node) + "\n\n" + NationTraits.Describe((Faction)node.Enemy) + "\n\n" + Matchup(node.Enemy) + prize;
 	}
 
 	private static string Matchup(LandscapeType enemy)
@@ -421,12 +450,22 @@ public class RunScreen : MonoBehaviour
 		}
 	}
 
-	// Health, deck and the way out, along the top.
+	// Health, Silver, deck and the way out along the top, artifacts in the bottom left corner.
 	private void ShowStatus(Transform root)
 	{
-		RunWidgets.Panel(root, "Health", "SilverPlate", -490f, 324f, 210f, 54f, RunWidgets.Slate, 1.4f).raycastTarget = false;
-		RunWidgets.Icon(root, "Heart", -580f, 324f, 58f);
-		RunWidgets.Sign(root, Run.Health + " / " + Run.MaxHealth, -475f, 325f, 130f, 40f, 27, Color.white);
+		RunWidgets.Panel(root, "Health", "SilverPlate", -528f, 324f, 180f, 54f, RunWidgets.Slate, 1.4f).raycastTarget = false;
+		RunWidgets.Icon(root, "Heart", -602f, 324f, 56f);
+		RunWidgets.Sign(root, Run.Health + " / " + Run.MaxHealth, -516f, 325f, 108f, 40f, 26, Color.white);
+		RunWidgets.Panel(root, "Silver", "SilverPlate", -350f, 324f, 150f, 54f, RunWidgets.Slate, 1.4f).raycastTarget = false;
+		RunWidgets.Icon(root, "Silver", -404f, 324f, 54f);
+		RunWidgets.Sign(root, Run.Silver.ToString(), -336f, 325f, 76f, 40f, 26, Color.white);
+		if (Run.Earned > 0)
+		{
+			RunWidgets.Sign(root, "+" + Run.Earned, -336f, 274f, 90f, 40f, 30, new Color(0.86f, 0.93f, 1f)).gameObject.AddComponent<RunToast>().Rise = 20f;
+			RunWidgets.Play("Silver");
+			Run.Earned = 0;
+		}
+		RunWidgets.Shelf(root, Run.Artifacts, -604f, -328f, 50f);
 		RunWidgets.Push(root, "Deck", "Army (" + Run.Deck.Count + ")", 425f, 324f, 150f, 56f, RunWidgets.Moss, () => ShowDeck("Your army"));
 		RunWidgets.Push(root, "Close", "Menu", 564f, 324f, 112f, 56f, RunWidgets.Faded, Close);
 	}
@@ -434,12 +473,17 @@ public class RunScreen : MonoBehaviour
 	private void ShowOffer()
 	{
 		RunOffer offer = Run.Offers[0];
-		Transform root = NewPage("Offer", offer.Title);
-		ShowStatus(root);
+		if (offer.Artifacts.Count > 0)
+		{
+			ShowArtifacts(offer);
+			return;
+		}
+		Transform root = NewPage("Offer", offer.Title, true);
+		float step = (offer.Cards.Count > 3) ? 300f : 340f;
 		for (int i = 0; i < offer.Cards.Count; i++)
 		{
 			string id = offer.Cards[i];
-			RunWidgets.Card(root, "Take " + i, new RunCard(id).ToCard(), -340f + i * 340f, 20f, 1.45f, () =>
+			RunWidgets.Card(root, "Take " + i, new RunCard(id).ToCard(), (i - (offer.Cards.Count - 1) / 2f) * step, 20f, (offer.Cards.Count > 3) ? 1.35f : 1.45f, () =>
 			{
 				if (offer.Stable)
 				{
@@ -450,25 +494,23 @@ public class RunScreen : MonoBehaviour
 				Next();
 			});
 		}
-		RunWidgets.Push(root, "Skip", "Skip", 0f, -290f, 220f, 60f, RunWidgets.Faded, () => { RunRules.Take(Run, null); Next(); });
+		RunWidgets.Push(root, "Skip", (offer.SkipPay > 0) ? "Take " + offer.SkipPay + " Silver instead" : "Skip", 0f, -290f, (offer.SkipPay > 0) ? 310f : 220f, 60f, RunWidgets.Faded, () => { RunRules.Take(Run, null); Next(); });
 	}
 
 	private void ShowMount(string id)
 	{
 		CardItem mount = new RunCard(id).ToCard();
-		Transform root = NewPage("Mount", mount.Form.Name);
-		ShowStatus(root);
+		Transform root = NewPage("Mount", mount.Form.Name, true);
 		RunWidgets.Card(root, "Mount", mount, -400f, 10f, 1.45f, null);
 		RunWidgets.Choice(root, "Take", "IconChooseCard", "Take the card", "Play it on one of your creatures in battle. It can also put a fallen rider back in the saddle.", 0f, 10f, 370f, 420f, () => { RunRules.Take(Run, id); Next(); });
-		RunWidgets.Choice(root, "Saddle", RunWidgets.DINO, "Give it a rider", "One of your creatures rides it in every battle, for no extra Magic Points.", 400f, 10f, 370f, 420f, () =>
+		RunWidgets.Choice(root, "Saddle", "StopStable", "Give it a rider", "One of your creatures rides it in every battle, for no extra Magic Points.", 400f, 10f, 370f, 420f, () =>
 			ShowDeck("Who rides the " + mount.Form.Name + "?", RunRules.CanSaddle, card => card.Saddled = mount.Form, card => { RunRules.Saddle(Run, id, card); Next(); }));
 		RunWidgets.Push(root, "Back", "Back", 0f, -290f, 220f, 60f, RunWidgets.Faded, Show);
 	}
 
 	private void ShowCamp()
 	{
-		Transform root = NewPage("Camp", "Camp: rest or train?");
-		ShowStatus(root);
+		Transform root = NewPage("Camp", "Camp: rest or train?", true);
 		RunWidgets.Choice(root, "Rest", "Heart", "Rest", "Heal " + RunRules.RestAmount(Run) + " health.", -230f, 0f, 400f, 360f, () => { RunRules.Rest(Run); Next(); });
 		RunWidgets.Choice(root, "Train", "Combat_Icon_ATK", "Train", "One of your creatures gains 30% more Attack and Defense.", 230f, 0f, 400f, 360f, () =>
 			ShowDeck("Choose a creature to train", RunRules.CanTrain, card => card.Trained = true, card => { RunRules.Train(Run, card); Next(); }));
@@ -509,10 +551,11 @@ public class RunScreen : MonoBehaviour
 		Image box = RunWidgets.Panel(root, "Summary", "GsFrame", 0f, 88f, 800f, 376f, RunWidgets.Parchment, 1.5f);
 		string beaten = string.Join("\n", Run.Visited.Select(i => Run.Map[i]).Where(node => node.IsFight).Take(Run.FightsWon).Select(node => "Defeated the " + node.Enemy.NationName() + ((node.Stop == RunStop.Battle) ? string.Empty : " (" + node.Stop.ToString().ToLower() + ")")).ToArray());
 		string last = (Run.End == RunEnd.Lost) ? "\nDefeated by the " + Run.Here.Enemy.NationName() : string.Empty;
-		RunWidgets.Label(box.transform, Run.Nation.NationName() + "\nBattles won: " + Run.FightsWon + "     Cards: " + Run.Deck.Count + (won ? "     Health left: " + Run.Health : string.Empty) + "\n\n" + beaten + last, 0f, 0f, 640f, 290f, 26, RunWidgets.Ink);
+		RunWidgets.Label(box.transform, Run.Nation.NationName() + "\nBattles won: " + Run.FightsWon + "     Cards: " + Run.Deck.Count + (won ? "     Health left: " + Run.Health : string.Empty) + "\n\n" + beaten + last, 0f, 34f, 640f, 236f, 26, RunWidgets.Ink);
+		RunWidgets.Shelf(box.transform, Run.Artifacts, -(Run.Artifacts.Count - 1) * 31f, -122f, 56f);
 		RunWidgets.BigPush(root, "Again", "New expedition", 0f, -250f, 270f, () => { RunState.Forget(); Show(); });
 		RunWidgets.Push(root, "Deck", "See the army", -290f, -250f, 240f, 80f, RunWidgets.Moss, () => ShowDeck("Your final army"));
-		ShowChestButton(root, 0f, -140f);
+		ShowChestButton(root, 0f, -145f);
 		RunWidgets.Push(root, "Close", "Menu", 290f, -250f, 240f, 80f, RunWidgets.Faded, () => { RunState.Forget(); Close(); });
 	}
 }

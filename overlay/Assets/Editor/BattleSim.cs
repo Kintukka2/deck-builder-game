@@ -166,12 +166,17 @@ public static class BattleSim
 		int wins = 0, played = 0;
 		foreach (LandscapeType nation in NationExtensions.Nations)
 		{
-			int won = 0, fights = 0, size = 0;
+			int won = 0, fights = 0, size = 0, silver = 0, artifacts = 0;
 			for (int i = 0; i < games; i++)
 			{
 				RunState run = RunRules.Begin(nation, UnityEngine.Random.Range(1, 1000000));
 				while (run.End == RunEnd.None)
 				{
+					if (run.Offers.Count > 0 && run.Offers[0].Artifacts.Count > 0)
+					{
+						RunRules.Choose(run, run.Offers[0].Artifacts[UnityEngine.Random.Range(0, run.Offers[0].Artifacts.Count)]);
+						continue;
+					}
 					if (run.Offers.Count > 0)
 					{
 						List<string> cards = run.Offers[0].Cards;
@@ -188,6 +193,11 @@ public static class BattleSim
 					RunRules.Enter(run, choices[UnityEngine.Random.Range(0, choices.Count)]);
 					if (!run.Busy) continue;
 					RunNode node = run.Here;
+					if (node.Stop == RunStop.Paymaster || node.Stop == RunStop.Forge)
+					{
+						Spend(run);
+						continue;
+					}
 					if (node.Stop == RunStop.Camp)
 					{
 						if (run.Health < run.MaxHealth * 0.7f) RunRules.Rest(run);
@@ -196,8 +206,11 @@ public static class BattleSim
 					}
 					Deck mine = RunRules.PlayerDeck(run), theirs = RunRules.EnemyDeck(run, node);
 					bool first = UnityEngine.Random.Range(0, 2) == 0;
-					int length, left, before = run.Health, enemy = RunRules.EnemyHealth(node);
+					// The side going first plays as Me.
+					Artifacts.Begin(run.Artifacts, first ? Me : Foe);
+					int length, left, before = run.Health, enemy = RunRules.EnemyHealth(run, node);
 					int winner = first ? Play(mine, theirs, before, enemy, "traits", "traits", out length, out left) : Play(theirs, mine, enemy, before, "traits", "traits", out length, out left);
+					Artifacts.End();
 					if (winner == -2) break;
 					fights++;
 					if ((winner == 0) == first && winner >= 0)
@@ -217,15 +230,34 @@ public static class BattleSim
 					}
 				}
 				size += run.Deck.Count;
+				silver += run.Silver;
+				artifacts += run.Artifacts.Count;
 				if (run.End == RunEnd.Won) won++;
 			}
 			wins += won;
 			played += games;
-			sb.AppendLine(nation.NationName().PadRight(22) + " wins " + (100f * won / games).ToString("0") + "% of runs, " + ((float)fights / games).ToString("0.0") + " fights, final deck " + ((float)size / games).ToString("0.0"));
+			sb.AppendLine(nation.NationName().PadRight(22) + " wins " + (100f * won / games).ToString("0") + "% of runs, " + ((float)fights / games).ToString("0.0") + " fights, final deck " + ((float)size / games).ToString("0.0") + ", artifacts " + ((float)artifacts / games).ToString("0.0") + ", Silver left " + silver / games);
 		}
 		sb.AppendLine("all: " + (100f * wins / played).ToString("0") + "%");
 		sb.AppendLine("fell at: " + string.Join(", ", fell.Select(f => f.Key + " " + (100f * f.Value / played).ToString("0") + "%").ToArray()));
 		sb.AppendLine("health lost in won fights: " + string.Join(", ", seen.Select(s => "row " + s.Key / 10 + (s.Key % 10 == 1 ? " elite " : " ") + s.Value.Average().ToString("0")).ToArray()));
+	}
+
+	// An artifact when there is money for it, then the cheapest cards out. At the Forge the dearest creature that fits something.
+	private static void Spend(RunState run)
+	{
+		if (run.Here.Stop == RunStop.Paymaster)
+		{
+			if (run.Silver >= RunRules.ARTIFACT_PRICE && run.Stock.Count > 0) RunRules.Buy(run, run.Stock[UnityEngine.Random.Range(0, run.Stock.Count)]);
+			while (RunRules.CanDrop(run)) RunRules.Drop(run, run.Deck.OrderBy(c => c.ToCard().Form.Cost).First());
+			RunRules.Leave(run);
+			return;
+		}
+		var pairs = run.Deck.SelectMany(a => run.Deck.Where(b => RunRules.FusionOf(a, b) != Fusion.None).Select(b => new[] { a, b })).ToList();
+		if (pairs.Count == 0 || run.Silver < RunRules.FORGE_PRICE) { RunRules.Leave(run); return; }
+		var kind = pairs.GroupBy(p => RunRules.FusionOf(p[0], p[1])).OrderBy(g => UnityEngine.Random.value).First();
+		var best = kind.OrderByDescending(p => p[0].ToCard().Form.Cost).First();
+		RunRules.Forge(run, best[0], best[1]);
 	}
 
 	// AIs: "port" (the port's scoring), "round" (plays the round out, no traits), "traits" (what the game uses).
@@ -334,6 +366,7 @@ public static class BattleSim
 				if (game.GetHealth(Foe) <= 0) return isFirst ? 0 : 1;
 				if (game.GetHealth(Me) <= 0) return isFirst ? 1 : 0;
 				SwapSeats(game);
+				Artifacts.SwapSeats();
 				data.FirstPlayer = 3 - data.FirstPlayer;
 			}
 			return -1;
@@ -385,7 +418,7 @@ public static class BattleSim
 			}
 			else
 			{
-				int damage = Gears.RollCrit(attacker, NationTraits.AttackDamage(attacker, null) - game.GetATKPenalty(Me));
+				int damage = Artifacts.GuardHero(Foe, Gears.RollCrit(attacker, NationTraits.AttackDamage(attacker, null) - game.GetATKPenalty(Me)));
 				game.DealDamage(Foe, damage);
 				Gears.Drain(attacker, damage);
 				Buildings.AfterHeroHit(attacker, damage);
@@ -400,6 +433,7 @@ public static class BattleSim
 	private static void Cast(GameState game, CardItem card)
 	{
 		game.AddMagicPoints(Me, -card.Form.DetermineCost(Me), false);
+		Artifacts.Paid(Me, card.Form);
 		game.RemoveCardFromHand(Me, card);
 		game.DiscardCard(Me, card);
 		used += (card.Form == watched) ? 1 : 0;
@@ -424,6 +458,11 @@ public static class BattleSim
 		script.CurrentLane.Scripts[(int)card.Form.Type] = script;
 		game.CreaturesSummoned[(int)Me]++;
 		script.OnSummon();
+		if (script is CreatureScript)
+		{
+			Gears.Arrive((CreatureScript)script);
+			Artifacts.Played((CreatureScript)script);
+		}
 		script.FinishSummoning();
 		used += (card.Form == watched) ? 1 : 0;
 	}
