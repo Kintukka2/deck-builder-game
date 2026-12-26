@@ -47,8 +47,7 @@ First version, in `Mounts.cs`; which cards are mounted is data (`patches/010-mou
 - Pale Covenant: the beast fights on with 1/2 and can't floop. This replaces Undying on those cards.
 - Bonuses and penalties carry over. Kill traits such as Plunder count only the final death. Returning
   the card to a hand brings the whole unit back, mounted.
-- Riders: the 18 new-nation cards. Beasts: Wandering Bald Man, Herculeye, Tree of Underneath, Dark Angel,
-  Pirate Bear, and their Gold versions.
+- Every mounted card says MOUNTED in its text. The four Pale ones (Bone Raptor to Bone Tyrant) are beasts, all others are riders.
 - The enemy AI counts the second life. The look is the same model, smaller, until there is art.
 - Balance is parked: with mounts, Emerald, Frostfang and Sapphire win about 60% in the simulator.
 - Mount cards put a rider back in the saddle, see "Mount cards and the Stablemaster".
@@ -189,11 +188,11 @@ found this way. The card box is opened to 500, the port's own maximum, so chests
 ## Replacing the original cards, nation by nation
 
 One nation at a time, our own set takes the place of the original creatures everywhere: enemy decks, quests, chests,
-recipes, Expeditions and the player's collection. Iron Dominion is done, the other seven are not.
+recipes, Expeditions and the player's collection. All eight nations are done.
 
 How it works (`CardSwap.cs`): the old rows stay in `db_Creatures.json` because older patches need them, but
 `CardDataManager` does not load them and answers with the new card when an old name is asked for. So no deck, chest or
-save has to be rewritten. For the next nation: add its cards in a new patch script and its list to `CardSwap`.
+save has to be rewritten. For more cards: add them in a new patch script and their list to `CardSwap`.
 
 - An old card becomes a new one of the same cost, gold stays gold. Holiday cards become gold cards. The three Obsidian
   cards (cost 0) become gold cards of cost 5.
@@ -224,6 +223,124 @@ until their owner's next turn starts, so it covers the opponent's next battle; t
 
 First balance reading, 40 games per pairing at 25 health: Iron wins 39%, the lowest of the eight (Skybound 40%).
 Neither the Marshal nor the Banner Knight is too strong there. Not tuned: balance is parked.
+
+### The other seven nations (`patches/020-nations.sh`, `patches/020-nations.patch`)
+
+Pale, Ivory, Skybound and Jade have twelve new creatures each, which replace the originals there. Emerald, Frostfang and
+Sapphire never had originals; they got five more cards, which makes twelve as well, and gold versions of their first
+seven. Every nation now has 12 creatures with a gold version each, costs 1-1-1-2-2-2-3-3-4-4-5-5.
+A save with originals of these nations is copied to `game.before-nations.json` before it is converted.
+
+"Replaces" lists the old cards by their internal names. The effects named in brackets are new, five or six per big nation, and play on the nation's trait. They are in
+`PaleFloops.cs`, `IvoryFloops.cs`, `SkyboundFloops.cs`, `JadeFloops.cs` and `WildFloops.cs`. Mourner, Smoke Flier,
+Ronin Duelist and Powder Master take a stance that lasts until their owner's next turn starts (`Formation.cs`).
+
+#### Pale Covenant
+
+| Card | Cost | Attack/Defense | Floop | Replaces |
+|---|---|---|---|---|
+| Bone Picker | 1 | 2/6 | (2) Return a creature from your Discard Pile to your hand. | GrayEyeBat, OrangeSlimey |
+| Restless Squire | 1 | 4/3 | (1) Destroy this creature and gain 3 Magic Points this turn. | SpikedMaceStump, WanderingBaldMan |
+| Candle Bearer | 1 | 3/5 | (1) Creature in opposing lane loses 2 Attack. | BanshePrincess, TeethLeaf |
+| Grave Knight | 2 | 6/11 | (2) Gain +1 Attack for each creature in your Discard Pile. (`ATKPerFallen`) | BogBum, SnappyDresser |
+| Mourner | 2 | 3/13 | (2) When an adjacent creature is destroyed next Battle Phase, return it to your hand. (`MournAdjacent`) | GreenMerman |
+| Bone Raptor, mounted | 2 | 8/9 | (2) Deal 4 Damage to any opposing creature. | Herculeye, HotEyeBat |
+| Corpse Stitcher | 3 | 6/18 | (2) Destroy an adjacent creature and gain half its Attack and Defense. (`StitchAdjacent`) | BansheQueen, FlySwatter, GreenMermaid, ManWitch, REAL_FlySwatter |
+| Skeletal Triceratops, mounted | 3 | 11/16 | (3) Deal 3 Damage to creature in opposing lane for every 2 cards in your Discard Pile. | RecordThug, RedEyeling, TreeEvil |
+| Lich Abbot | 4 | 9/24 | (3) Undying can save one more of your creatures this battle. (`RenewUndying`) | BogbansheAngel, BogfrogBomb, ChestBurster |
+| Skeletal Stegosaurus, mounted | 4 | 15/17 | (4) Deal 3 Damage to all opposing creatures. | DarkAngel, ExtraordinarySpider, SteakChop |
+| Bone Tyrant, mounted | 5 | 22/22 | (4) Deal 5 Damage to creature in opposing lane and to the opposing Hero. | MaizeWalker, PirateBear, RainbowBarfer |
+| The Pale King | 5 | 13/31 | (5) Put a random creature from your Discard Pile into an adjacent empty lane with 1 Defense. (`RaiseFallen`) | DrDeath, Unicyclops |
+
+#### Ivory Sultanate
+
+| Card | Cost | Attack/Defense | Floop | Replaces |
+|---|---|---|---|---|
+| Water Carrier | 1 | 2/6 | (2) Gain 1 Magic Point next turn for each Ivory creature you have. (`MagicPerAlly`) | AngelOfSand, MsMummy |
+| Dune Scout | 1 | 4/4 | (1) Creature in opposing lane loses 2 Defense. | SandEyeBat, SkeletalHand |
+| Tent Guard | 1 | 3/6 | (1) Gain +2 Defense. | CactusBall |
+| Oasis Healer | 2 | 3/13 | (3) Heal all your creatures 3 points. | AngelOfVanilla, LimeSlimey |
+| Toll Collector | 2 | 6/11 | (2) Opponent gets 1 less Magic Point next turn. You get 1 more. (`TakeMagic`) | BeachMum |
+| Sandstorm Caller | 2 | 5/12 | (3) Creature in opposing lane cannot attack next Battle Phase. | SandSnake |
+| Howdah Archers, mounted | 3 | 9/19 | (3) Deal 1 Damage to all opposing creatures for each Ivory creature you have. (`DamageAllPerAlly`) | MudAngel, SandFoot |
+| Caravan Master | 3 | 7/20 | (1) Spend all your Magic Points. This creature gains +1 Attack and +2 Defense for each. (`SpendMagic`) | SandJackal, WallOfSand |
+| Carnotaur Lancer, mounted | 4 | 18/17 | (3) Any opposing creature loses 6 Defense. | SandKnight, Sandwitch |
+| Walking Tower, mounted | 4 | 10/27 | (3) This creature and adjacent creatures gain +5 Defense. | Fummy, LadyScarab |
+| Brachiosaur Fortress, mounted | 5 | 17/28 | (4) Deal 4 Damage to all opposing creatures. | CactusThug, SandShark |
+| The Golden Sultan | 5 | 12/33 | (3) Your Ivory creatures gain +1 Attack and +1 Defense for every 2 Magic Points you have left. (`BonusPerMagic`) | LostGolem, Pieclops |
+
+#### Skybound Order
+
+| Card | Cost | Attack/Defense | Floop | Replaces |
+|---|---|---|---|---|
+| Bomb Apprentice | 1 | 4/4 | (2) Deal 1 Damage to the opposing Hero for each Skybound creature you have. (`DamageHeroPerAlly`) | Flufflapillar, SoftEyeling |
+| Cloud Medic | 1 | 2/6 | (1) Heal one of your creatures 3 points. | AngelHeart, BlueberryDjini |
+| Kite Scout | 1 | 3/5 | (2) Draw 1 card. | FairyShepard |
+| Wing Gunner | 2 | 7/9 | (2) Deal 3 Damage to any opposing creature. | CottonEyeBat, PapercutTiger, REAL_PapercutTiger, SnakeMint |
+| Smoke Flier | 2 | 5/12 | (1) Damage to this creature is halved until your next turn. (`EvadeSelf`) | FatGoat |
+| Rope Rescuer | 2 | 4/13 | (1) Return another of your creatures to your hand. | MusicMallard, SnuggleTree |
+| Dive Bomber, mounted | 3 | 13/14 | (3) Deal this creature's Attack as Damage to any opposing creature. This creature cannot attack this turn. (`DiveStrike`) | BadRose, DogBoy, FuriousHen, WellDressedWolf |
+| Powder Master | 3 | 8/18 | (2) Your Bombing Runs deal double Damage next Battle Phase. (`DoubleBombs`) | Cow, Pentacutie |
+| Storm Glider, mounted | 4 | 15/19 | (3) Deal 4 Damage to creature in opposing lane and its adjacent creatures. | Fluffantry, HateBird, SackOfPain, SgtMushroom |
+| Airship Gunner | 4 | 12/23 | (3) Deal 4 Damage to creature in opposing lane and to the opposing Hero. | DrStuffenstein, FarmerTom, REAL_DrStuffenstein, TravelinWizard |
+| Thunder Pteranodon, mounted | 5 | 19/23 | (4) Deal 3 Damage to all opposing creatures and to the opposing Hero. (`DamageAllAndHero`) | Cottonpult, FuriousRooster, NiceBird |
+| Wing Commander | 5 | 13/32 | (4) All your creatures gain +3 Attack. | CottonsaurusRex, KingFluff, MotherFluffBucket |
+
+#### Jade Dynasty
+
+| Card | Cost | Attack/Defense | Floop | Replaces |
+|---|---|---|---|---|
+| Rice Field Guard | 1 | 3/5 | (2) Gain +1 Attack. | BurningBush, Cornball |
+| Tea Master | 1 | 1/7 | (2) Heal adjacent creatures 2 points. | CornWorm |
+| Swift Courier, mounted | 1 | 4/3 | (3) Draw 1 card. | CareCrow |
+| Ronin Duelist | 2 | 9/9 | (3) When creature in opposing lane attacks next Battle Phase, deal half this creature's Attack as Damage to it. (`Riposte`) | ArcherDan, HuskerKnight |
+| Sword Student | 2 | 6/11 | (2) Gain +2 Attack for each other Floop ability you used this turn. | CornDog |
+| Calm Monk | 2 | 3/14 | (3) Any opposing creature loses 3 Attack. | CornWall |
+| Dojo Master | 3 | 6/20 | (2) An adjacent creature can use its Floop ability again this turn. (`ReadyAdjacent`) | CornEyeBat, Sludger |
+| Gallimimus Archer, mounted | 3 | 12/13 | (4) Deal 5 Damage to any opposing creature. | CornRonin, PatchyThePumpkin |
+| Blade Dancer | 4 | 16/18 | (5) Double this creature's Attack next Battle Phase. (`FocusATK`) | FieldReaper, GhostStalker |
+| Glaive Rider, mounted | 4 | 15/19 | (4) Deal 4 Damage to creature in opposing lane. It loses 4 Attack. | Cornataur, MermaidYellow |
+| Grandmaster | 5 | 12/33 | (4) Your Jade creatures gain +1 Attack and +1 Defense for each Floop ability you used this turn. (`BonusPerFloop`) | CornLord, HuskerGiant |
+| Jade Shogun, mounted | 5 | 20/25 | (4) Deal 3 Damage to any opposing creature for each Floop ability you used this turn. (`DamagePerFloop`) | CaptainTaco, LegionOfEarlings |
+
+#### Emerald Collective, five more
+
+| Card | Cost | Attack/Defense | Floop |
+|---|---|---|---|
+| Fern Stalker | 1 | 4/4 | (1) The next attack of this creature counts as its first. (`AmbushAgain`) |
+| Herb Gatherer | 1 | 2/6 | (1) Heal adjacent creatures 2 points. |
+| Snare Setter | 2 | 6/11 | (2) Creature in opposing lane loses 3 Attack. |
+| Vine Assassin | 4 | 14/19 | (3) Destroy any opposing creature with 8 or less Defense. (`Assassinate`) |
+| Mother of the Wood, mounted | 5 | 15/28 | (3) The next attack of each of your Emerald creatures counts as its first. (`AmbushAll`) |
+
+#### Frostfang Clans, five more
+
+| Card | Cost | Attack/Defense | Floop |
+|---|---|---|---|
+| Ice Fisher | 1 | 4/5 | (1) Deal 2 Damage to creature in opposing lane. |
+| Mead Brewer | 1 | 2/7 | (1) Heal one of your creatures 3 points. |
+| Oath Keeper | 2 | 6/13 | (2) Deal 1 Damage to each of your creatures. They gain +2 Attack. (`BloodOath`) |
+| Scarred Veteran | 3 | 11/16 | (2) Deal Damage to creature in opposing lane equal to the Damage on this creature. |
+| Storm Jarl, mounted | 5 | 18/24 | (3) Your damaged creatures gain +4 Attack. (`ATKBonusDamaged`) |
+
+#### Sapphire Armada, five more
+
+| Card | Cost | Attack/Defense | Floop |
+|---|---|---|---|
+| Deck Swabber | 1 | 3/5 | (2) Discard a random card from your hand, then draw 2 cards. (`Barter`) |
+| Harbor Lookout | 1 | 4/5 | (1) Deal 2 Damage to creature in opposing lane. |
+| Boarding Officer | 3 | 9/17 | (2) Creature in opposing lane loses 3 Attack. This creature gains as much. (`StealATK`) |
+| Press Gang Captain | 4 | 12/22 | (3) Opponent discards a random card. Draw 1 card. (`RaidHand`) |
+| Leviathan Rider, mounted | 5 | 18/26 | (4) Deal 2 Damage to creature in opposing lane for each card in your hand. |
+
+First balance reading, 30 games per pairing at 25 health: Sapphire 63%, Emerald 59%, Frostfang 57%, Skybound 53%,
+Pale 48%, Iron 44%, Ivory 38%, Jade 38%. The Pale King and the Grave Knight are not too strong. The enemy hardly ever
+uses the Corpse Stitcher, because half a creature is seldom worth a whole one to it. Not tuned: balance is parked.
+
+Playing them on screen turned up an original bug: opening a chest very quickly after your own attack made the enemy
+skip its turn. `patches/021-chest.patch` fixes it.
+
+Still original: the mercenary creatures, the spells and the buildings.
 
 ## Battle rules (from Card Wars, to adapt)
 

@@ -120,7 +120,8 @@ Every line is one of these:
 - Humor is welcome when it comes from people coping with dinosaurs. Tell it with a straight face and never explain it.
 - One or two sentences. Shorter is better, 20 words at most, not counting who says it ✔.
 - Each nation has a voice: Emerald is patient and unseen, Frostfang boasts, Sapphire tells sailors' tales.
-  Iron is dry and official, like an army report.
+  Iron is dry and official, like an army report. Pale is polite and treats death as a small inconvenience.
+  Ivory puts a price on everything. Skybound talks calmly about falling. Jade is courteous to the point of trouble.
 
 Do not write:
 

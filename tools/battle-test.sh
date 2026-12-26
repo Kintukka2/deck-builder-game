@@ -14,6 +14,7 @@
 #   BOT_RUN=Swamp                        play an Expedition of that nation; BOT_RUN_WIN=1 weakens its enemies,
 #                                        BOT_RUN_LATE=40 starts just before a stable with 40 health
 #   BOT_ZOOM=Spell_NC2_Stampede         the card to enlarge for a picture
+#   BOT_ZOOM=all                        a picture of every different card in the first hand, then stop
 #   BOT_HP=300                           health for both sides (0 keeps the quest's own)
 #   BOT_SAVE=/some/folder                keep the save there and continue from it next time
 #   BOT_TURNS=10  BOT_SECONDS=240        limits

@@ -106,6 +106,7 @@ public static class BattleBot
 		int n;
 		bag.TryGetValue(key, out n);
 		bag[key] = n + 1;
+		if (n == 0) Note("ERROR " + message.Split('\n')[0]);
 	}
 
 	private static void Note(string text)
@@ -140,17 +141,25 @@ public static class BattleBot
 	private static bool ZoomStep(BattlePhase phase)
 	{
 		if (zoomStep > 2 || phase != BattlePhase.P1Setup) return false;
-		CWTBTapToBringForward card = UnityEngine.Object.FindObjectsByType<CWTBTapToBringForward>(FindObjectsSortMode.None).Where(c => c.card != null).OrderByDescending(c => c.card.Form.ID == Env("BOT_ZOOM", "")).ThenByDescending(c => CardText.Notes(c.card).Length).FirstOrDefault();
-		if (card == null) return false;
+		// BOT_ZOOM=all takes one picture of each different card in hand.
+		bool all = Env("BOT_ZOOM", "") == "all";
+		CWTBTapToBringForward card = UnityEngine.Object.FindObjectsByType<CWTBTapToBringForward>(FindObjectsSortMode.None).Where(c => c.card != null && !(all && zoomed.Contains(c.card.Form.ID))).OrderByDescending(c => c.card.Form.ID == Env("BOT_ZOOM", "")).ThenByDescending(c => CardText.Notes(c.card).Length).FirstOrDefault();
+		if (card == null) { if (all && zoomed.Count > 0) Finish("every card in hand pictured"); return false; }
 		if (zoomStep == 0) card.PlayZoomTween(true);
 		if (zoomStep == 1) { Shot("card-" + card.card.Form.Name); card.PlayZoomTween(false); }
 		if (zoomStep == 2) Check(GameObject.Find("Notes") == null, "the card's notes go when it is put back");
+		if (zoomStep == 1 && all)
+		{
+			zoomed.Add(card.card.Form.ID);
+			zoomStep = -1;
+		}
 		zoomStep++;
 		Wait(1.5);
 		return true;
 	}
 
 	private static int zoomStep;
+	private static readonly HashSet<string> zoomed = new HashSet<string>();
 
 	// Taps an enemy creature, as a player does to read its card.
 	private static bool TapStep(BattlePhase phase)
