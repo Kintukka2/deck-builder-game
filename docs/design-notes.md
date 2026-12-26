@@ -111,6 +111,9 @@ of a run adds to the collection.
 - Wounds carry over, with 6 health back after a win. Losing a fight ends the run.
 - Out of cards: the discard pile is shuffled back in and hunger costs 2 health, then 4, then 6. No gems.
 - Leaving a fight through the pause menu lets you start that fight again.
+- The pages are built from the game's own buttons, frames, card frames and board until the art overhaul.
+  `RunWidgets.Art` fetches a piece by its name in the port's atlases (`patches/012-expedition.sh` makes them loadable);
+  a missing piece falls back to a plain box. The big red button is BATTLE! with its painted word covered.
 - Commanders and arenas are borrowed from the campaign's quests, the boss is always the Ice King's arena.
 
 What it borrows, and from where:
