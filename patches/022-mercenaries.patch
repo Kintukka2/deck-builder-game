@@ -1,0 +1,13 @@
+diff --git a/Assets/Scripts/Assembly-CSharp/CreatureScript.cs b/Assets/Scripts/Assembly-CSharp/CreatureScript.cs
+--- a/Assets/Scripts/Assembly-CSharp/CreatureScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/CreatureScript.cs
+@@ -30,6 +30,9 @@ public class CreatureScript : CardScript
+ 	// The mount card played on this creature, or null. See Mounts.
+ 	public CardItem SteedCard { get; set; }
+ 
++	// Got a mount that is not a card. See Mounts.Hatch.
++	public bool Hatched { get; set; }
++
+ 	// The gear card this creature wears, or null, and what other gear has done to it. See Gears.
+ 	public CardItem GearCard { get; set; }
+ 

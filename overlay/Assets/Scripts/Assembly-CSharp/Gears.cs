@@ -54,7 +54,7 @@ public static class Gears
 				CreatureScript creature = GameState.Instance.GetCreature(side, i);
 				if (creature != null && creature.Data == card)
 				{
-					return ((creature.SteedCard == null) ? string.Empty : "\nRiding: " + creature.SteedCard.Form.Name)
+					return ((Mounts.RidingName(creature) == null) ? string.Empty : "\nRiding: " + Mounts.RidingName(creature))
 						+ ((creature.GearCard == null) ? string.Empty : "\nGear: " + creature.GearCard.Form.Name);
 				}
 			}

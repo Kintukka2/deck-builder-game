@@ -308,7 +308,7 @@ public static class NationCheck
 	private static CreatureScript Play(string id, PlayerType side, int lane)
 	{
 		GameState game = GameState.Instance;
-		CardForm form = CardDataManager.Instance.GetCard("Creature_NC3_" + id, false) ?? CardDataManager.Instance.GetCard("Creature_NC4_" + id, false);
+		CardForm form = CardDataManager.Instance.GetCard("Creature_NC3_" + id, false) ?? CardDataManager.Instance.GetCard("Creature_NC4_" + id, false) ?? CardDataManager.Instance.GetCard("Creature_NC5_" + id, false);
 		var c = (CreatureScript)form.InstanceScript();
 		c.Data = new CardItem(form);
 		c.Owner = side; c.GameInstance = game; c.CurrentLane = game.GetLane(side, lane);
@@ -735,6 +735,82 @@ public static class NationCheck
 		use(one);
 		check("... 2 for 1", game.GetHand(ai).Count == 2 && game.GetDiscardPile(ai).Count == 1);
 
+		// Mercenaries.
+		clear();
+		one = Play("OldCampaigner", ai, 1);
+		Put(me, 2, Faction.Universal, 2, 40);
+		check("Old Campaigner: mercenaries are no nation", !one.CanFloop());
+		Put(ai, 0, Faction.Corn, 2, 9); Put(ai, 2, Faction.Corn, 2, 9); Put(ai, 3, Faction.Sand, 2, 9);
+		wanted("the campaigner's stories", one);
+		use(one);
+		check("... +1 for each of 2 nations: " + one.ATK, one.ATK == 7);
+
+		clear();
+		one = Play("BountyHunter", ai, 1);
+		check("Bounty Hunter needs a target", !one.CanFloop());
+		foe = Put(me, 2, Faction.Universal, 9, 20);
+		use(one);
+		check("... no kill, no pay", foe.Damage == 3 && game.GetMagicPoints(ai) == 4);
+		clear();
+		one = Play("BountyHunter", ai, 1);
+		foe = Put(me, 2, Faction.Universal, 9, 3, Mount.Rider);
+		use(one);
+		check("... a rider who gets up is not finished", foe.OnFoot && game.GetMagicPoints(ai) == 4);
+		clear();
+		one = Play("BountyHunter", ai, 1);
+		foe = Put(me, 2, Faction.Universal, 9, 3);
+		wanted("the bounty", one);
+		use(one);
+		check("... and gets 2 for the job", foe.Health <= 0 && game.GetMagicPoints(ai) == 6);
+
+		clear();
+		one = Play("EggSmuggler", ai, 1);
+		two = Put(ai, 0, Faction.Universal, 9, 12, Mount.Rider);
+		Put(ai, 2, Faction.Swamp, 9, 12, Mount.Beast);
+		Put(ai, 3, Faction.Corn, 9, 12);
+		check("Egg Smuggler: not for the mounted, for beasts or two lanes away", !one.CanFloop());
+		two.TakeDamage(null, 12);
+		check("... but for a rider who lost his mount", two.OnFoot && one.CanFloop());
+		use(one);
+		check("... who is back at full strength", !two.OnFoot && two.ATK == 9 && two.Health == 12);
+		clear();
+		one = Play("EggSmuggler", ai, 1);
+		two = Put(ai, 0, Faction.Universal, 9, 12);
+		Put(me, 3, Faction.Universal, 9, 40);
+		two.Damage = 5;
+		wanted("an egg", one);
+		use(one);
+		check("... mounted, same numbers, wounds stay", Mounts.Ready(two) && two.ATK == 9 && two.Health == 7);
+		two.TakeDamage(null, 30);
+		check("... and the rider fights on at 3/4", two.OnFoot && two.ATK == 3 && two.Health == 4);
+		two.TakeDamage(null, 30);
+		check("... once", two.Health <= 0);
+
+		clear();
+		one = Play("Turncoat", ai, 1);
+		foe = Put(me, 2, Faction.Universal, 9, 30);
+		check("Turncoat: nothing to gain from the same Attack", !one.CanFloop());
+		foe.ATKMod = 7;
+		wanted("the other uniform", one);
+		use(one);
+		check("... 16 for 9", one.ATK == 16 && foe.ATK == 9);
+
+		clear();
+		one = Play("FreeCompanyCaptain", ai, 1);
+		check("Free Company Captain needs a nation", !one.CanFloop());
+		two = Put(ai, 0, Faction.Corn, 2, 9); foe = Put(ai, 3, Faction.Sand, 2, 9);
+		wanted("the company", one);
+		use(one);
+		check("... +2/+2 for all, herself too", two.ATK == 4 && two.DEF == 11 && foe.ATK == 4 && one.ATK == 13 && one.DEF == 27);
+
+		clear();
+		one = Play("UnpaidTyrannosaur", ai, 1);
+		check("Unpaid Tyrannosaur needs somebody to be angry at", !one.CanFloop());
+		foe = Put(me, 2, Faction.Universal, 9, 25);
+		wanted("the wages", one);
+		use(one);
+		check("... 5 left after the Floop, 10 Damage", foe.Damage == 10 && game.GetMagicPoints(ai) == 0 && !one.CanFloop());
+
 		clear();
 		for (int i = 0; i < 4; i++) game.GetLane(ai, i).Type = before[i];
 		game.CreatureManager = models;
@@ -766,7 +842,10 @@ public static class NationCheck
 			int cost = int.Parse(row["Cost"].ToString());
 			if (now == null || !now.ID.Contains("_NC") || (cost > 0 && now.Cost != cost) || (now.Quality == Quality.Standard) != ((string)row["Quality"] == "Standard" || (string)row["Quality"] == "FionnaCake")) check(id + " becomes " + (now == null ? "nothing" : now.ID), false);
 		}
-		check("284 original cards replaced: " + replaced, replaced == 284);
+		check("341 original cards replaced: " + replaced, replaced == 341);
+		List<CardForm> hired = listed.Where(c => c.Faction == Faction.Universal).ToList();
+		check("twelve mercenaries, and in gold, no original left", hired.Count == 24 && hired.All(c => c.ID.Contains("_NC5_")) && hired.Count(c => c.Quality == Quality.Gold) == 12
+			&& string.Join(string.Empty, hired.Where(c => c.Quality == Quality.Standard).Select(c => c.Cost).OrderBy(c => c).Select(c => c.ToString()).ToArray()) == "111222334455");
 
 		var recipes = FusionManager.Instance.Load();
 		while (recipes.MoveNext()) { }
@@ -841,7 +920,7 @@ public static class NationCheck
 			if (slip == null && text.EndsWith(".") && text.Length <= 110 && flavor.Length > 0 && Said(flavor).Split(' ').Length <= 20) written++;
 			else check("writing rules: " + form.ID + ": " + text + " / " + flavor, false);
 		}
-		check("210 new cards follow the writing rules (" + written + ")", written == 210);
+		check("234 new cards follow the writing rules (" + written + ")", written == 234);
 		check("The number is on the card: " + GearItem("VenomFang").Description, GearItem("VenomFang").Description.Contains("POISON 3"));
 
 		var c = pair("VenomFang", null);
@@ -994,7 +1073,7 @@ public static class NationCheck
 			if (card.Mount == Mount.Beast) beasts++;
 			if (card.Mount != Mount.None && !card.RawDescription.EndsWith("MOUNTED")) check("text on " + card.ID, false);
 		}
-		check("78 cards with riders, 8 with beasts: " + riders + ", " + beasts, riders == 78 && beasts == 8);
+		check("84 cards with riders, 8 with beasts: " + riders + ", " + beasts, riders == 84 && beasts == 8);
 
 		// The second set's own effects.
 		foreach (string id in new[] { "Creature_NC2_ThornWhisperer", "Creature_NC2_MammothBreaker", "Creature_NC2_ReefSmuggler" })

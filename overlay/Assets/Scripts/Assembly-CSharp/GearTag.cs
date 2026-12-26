@@ -43,7 +43,7 @@ public class GearTag : MonoBehaviour
 	private void Update()
 	{
 		bool inPlay = creature.CurrentLane != null && creature.CurrentLane.GetCreature() == creature;
-		string text = (creature.SteedCard == null) ? string.Empty : creature.SteedCard.Form.Name;
+		string text = Mounts.RidingName(creature) ?? string.Empty;
 		text += (creature.GearCard == null) ? string.Empty : "  " + creature.GearCard.Form.Name;
 		text += (creature.Braced > 0) ? "  Braced" : string.Empty;
 		text += creature.Guarding ? "  On guard" : string.Empty;

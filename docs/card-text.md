@@ -122,6 +122,7 @@ Every line is one of these:
 - Each nation has a voice: Emerald is patient and unseen, Frostfang boasts, Sapphire tells sailors' tales.
   Iron is dry and official, like an army report. Pale is polite and treats death as a small inconvenience.
   Ivory puts a price on everything. Skybound talks calmly about falling. Jade is courteous to the point of trouble.
+  Mercenaries talk about contracts, wages and small print.
 
 Do not write:
 
