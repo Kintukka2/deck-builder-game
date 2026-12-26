@@ -118,6 +118,24 @@ of a run adds to the collection.
   between them, the text straight under the name, the original font. Keywords, worn gear and flavor text are explained
   in a box beside an enlarged card, here and in battle (`CardNotes.cs`).
 - All text follows [card-text.md](card-text.md).
+
+## The second set (eight test cards)
+
+Made to try out the writing rules. `patches/016-set2.sh` adds them, `NationStarterPack` gives them to every save.
+
+| Card | Kind | Cost | Effect |
+|---|---|---|---|
+| Thorn Whisperer | Emerald rider | 3 | Floop: an opposing creature cannot use its Floop next turn |
+| Mammoth Breaker | Frostfang rider | 4 | Floop: 3 damage to all opposing creatures |
+| Reef Smuggler | Sapphire rider | 2 | Floop: the opponent gets 1 less magic next turn |
+| Raptor Roost | Building | 1 | More Attack when the creature in its lane uses its Floop |
+| Bone Cairn | Building | 1 | 3 damage to the opposing Hero when your creature there is destroyed |
+| Supply Train | Spell | 3 | Draw 2 cards |
+| Stampede | Spell | 3 | Mounted creatures gain Attack this turn (`Stampede.cs`) |
+| Break the Saddle | Spell | 2 | Destroys an opposing mount, the rider fights on (`BreakSaddle.cs`); Pale beasts have no saddle to break |
+
+A creature's borrowed picture must come from the nation it is based on (`VisualBase`), or the card is blank.
+`NationCheck` tests that every new card's picture exists.
 - Commanders and arenas are borrowed from the campaign's quests, the boss is always the Ice King's arena.
 
 What it borrows, and from where:

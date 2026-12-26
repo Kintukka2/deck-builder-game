@@ -327,7 +327,7 @@ public static class RunWidgets
 		Transform root = face.transform;
 		// Laid out like the game's own cards (DeckCard.prefab), at two thirds of their size.
 		Picture(root, form.IconAtlas, form.SpriteName, 0f, 45f, 186f, 186f);
-		Flat(root, "Type", 0f, 124f, 188f, 17f, light);
+		Flat(root, "Type", 0f, CardSize.y * (0.5f - (CardStrip.Top + CardStrip.Bottom) / 2f), 188f, CardSize.y * (CardStrip.Bottom - CardStrip.Top), light);
 		Flat(root, "Name", 0f, -40f, 188f, 21f, light);
 		Panel(root, "Cost", "Frame_Cost", -68f, 113f, 42f, 42f, new Color(0.35f, 0.2f, 0.5f)).raycastTarget = false;
 		// The frame has the nation's colour painted under the text.

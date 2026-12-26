@@ -270,9 +270,23 @@ public static class NationTraits
 		Gears.AfterFight(attacker, target);
 	}
 
-	// Caravan.
+	// Attack that only lasts until the next turn starts (Stampede).
+	private static readonly List<KeyValuePair<CreatureScript, int>> borrowed = new List<KeyValuePair<CreatureScript, int>>();
+
+	public static void GainThisTurn(CreatureScript creature, int attack)
+	{
+		creature.ATKMod += attack;
+		borrowed.Add(new KeyValuePair<CreatureScript, int>(creature, attack));
+	}
+
+	// Ends what lasted one turn. Then Caravan.
 	public static void StartTurn(GameState game, PlayerType player)
 	{
+		foreach (KeyValuePair<CreatureScript, int> gain in borrowed)
+		{
+			gain.Key.ATKMod -= gain.Value;
+		}
+		borrowed.Clear();
 		if (!Off.Contains(Faction.Sand) && game.CreatureFactionCount(player, Faction.Sand) >= CARAVAN_SIZE)
 		{
 			game.AddMagicPoints(player, CARAVAN_MAGIC, false);
