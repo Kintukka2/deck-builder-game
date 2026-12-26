@@ -12,8 +12,9 @@
 #   BOT_SPEED=4                          run the game faster
 #   BOT_DECK_BUILDER=1                   first build a deck in the deck builder, then fight with it
 #   BOT_RUN=Swamp                        play an Expedition of that nation; BOT_RUN_WIN=1 weakens its enemies,
-#                                        BOT_RUN_LATE=40 starts just before the camp with 40 health
+#                                        BOT_RUN_LATE=40 starts just before a stable with 40 health
 #   BOT_HP=300                           health for both sides (0 keeps the quest's own)
+#   BOT_SAVE=/some/folder                keep the save there and continue from it next time
 #   BOT_TURNS=10  BOT_SECONDS=240        limits
 #
 # Result: unity-project/Logs/battle/report.txt and pictures. Exit code 0 means it passed.
@@ -22,20 +23,15 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT="${DEST:-$ROOT/unity-project}"
 VERSION="$(tr -d '[:space:]' < "$ROOT/UNITY_VERSION")"
 UNITY="${UNITY:-$HOME/Unity/Hub/Editor/$VERSION/Editor/Unity}"
-SETTINGS="$PROJECT/Assets/StreamingAssets/server_settings.json"
 OUT="$PROJECT/Logs/battle"
 
 [ -x "$UNITY" ] || { echo "Unity $VERSION not found at $UNITY" >&2; exit 2; }
-grep -q '127.0.0.1' "$SETTINGS" && { echo "$SETTINGS was left in test mode; run: git -C \"$PROJECT\" checkout -- Assets/StreamingAssets/server_settings.json" >&2; exit 2; }
 
-# Keep the port's live server out of it: point the game at a closed local port, restore afterwards.
-backup="$(mktemp)"; cp "$SETTINGS" "$backup"
-# Fresh save every run, sharing only Unity's own licence and preferences.
-config="$(mktemp -d)"; mkdir -p "$config/unity3d"
-for d in Unity Preferences; do [ -e "$HOME/.config/unity3d/$d" ] && ln -s "$HOME/.config/unity3d/$d" "$config/unity3d/$d"; done
+# Fresh save every run (unless BOT_SAVE names a folder), sharing only Unity's own licence and preferences.
+config="${BOT_SAVE:-$(mktemp -d)}"; mkdir -p "$config/unity3d"
+for d in Unity Preferences; do [ -e "$HOME/.config/unity3d/$d" ] && ln -sfn "$HOME/.config/unity3d/$d" "$config/unity3d/$d"; done
 export XDG_CONFIG_HOME="$config"
-trap 'cp "$backup" "$SETTINGS"; rm -f "$backup"; rm -rf "$config"' EXIT
-sed -i -E 's|"server_url" *: *"[^"]*"|"server_url" : "http://127.0.0.1:9/"|' "$SETTINGS"
+[ -n "${BOT_SAVE:-}" ] || trap 'rm -rf "$config"' EXIT
 
 rm -rf "$OUT"; mkdir -p "$OUT"
 timeout "$(( ${BOT_SECONDS:-240} + 150 ))" xvfb-run -a -s "-screen 0 1280x720x24" \

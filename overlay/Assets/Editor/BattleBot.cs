@@ -84,10 +84,9 @@ public static class BattleBot
 
 	public static void Run()
 	{
-		string settings = File.ReadAllText(Path.Combine(Application.streamingAssetsPath, "server_settings.json"));
-		if (!settings.Contains("http://127.0.0.1"))
+		if (!Offline.On)
 		{
-			Console.Error.WriteLine("BattleBot refuses to run against a live server. Use tools/battle-test.sh.");
+			Console.Error.WriteLine("BattleBot refuses to run against a live server. Set Offline.On.");
 			EditorApplication.Exit(3);
 			return;
 		}
@@ -137,6 +136,38 @@ public static class BattleBot
 
 	private static void Wait(double seconds) { stepAt = EditorApplication.timeSinceStartup + seconds; }
 
+	// Pictures of the enlarged card in hand and its notes.
+	private static bool ZoomStep(BattlePhase phase)
+	{
+		if (zoomStep > 2 || phase != BattlePhase.P1Setup) return false;
+		CWTBTapToBringForward card = UnityEngine.Object.FindObjectsByType<CWTBTapToBringForward>(FindObjectsSortMode.None).Where(c => c.card != null).OrderByDescending(c => CardText.Notes(c.card).Length).FirstOrDefault();
+		if (card == null) return false;
+		if (zoomStep == 0) card.PlayZoomTween(true);
+		if (zoomStep == 1) { Shot("card-" + card.card.Form.Name); card.PlayZoomTween(false); }
+		if (zoomStep == 2) Check(GameObject.Find("Notes") == null, "the card's notes go when it is put back");
+		zoomStep++;
+		Wait(1.5);
+		return true;
+	}
+
+	private static int zoomStep;
+
+	// Taps an enemy creature, as a player does to read its card.
+	private static bool TapStep(BattlePhase phase)
+	{
+		if (tapStep > 2 || phase != BattlePhase.P1Setup) return false;
+		CWCommandCardSet foe = UnityEngine.Object.FindObjectsByType<CWCommandCardSet>(FindObjectsSortMode.None).FirstOrDefault(c => c.creatureFlag && c.playerType == 1 && GameState.Instance.LaneHasCreature(1, c.lane - 1));
+		if (foe == null) return false;
+		if (tapStep == 0) foe.SendMessage("OnClick");
+		if (tapStep == 1) { Shot("tapped"); foe.cardFillScript.closeButton.SendMessage("OnClick"); }
+		if (tapStep == 2) Check(GameObject.Find("Notes") == null, "the tapped creature's notes go with its panel");
+		tapStep++;
+		Wait(2);
+		return true;
+	}
+
+	private static int tapStep;
+
 	private static void Step()
 	{
 		if (!launched && deckStep >= 0) { DeckBuilder(); return; }
@@ -183,6 +214,7 @@ public static class BattleBot
 		int magic = int.Parse(Env("BOT_MAGIC", "0"));
 		if (magic > 0 && GameState.Instance.CurrentMagicPoints < magic) GameState.Instance.CurrentMagicPoints = magic;
 		if (flooping) { ContinueFloop(phase); return; }
+		if (ZoomStep(phase) || TapStep(phase)) return;
 		if (phase == BattlePhase.P1Setup) PlayerTurn(phaseMgr);
 		else if (phase == BattlePhase.LootAfterP1Battle || phase == BattlePhase.LootAfterP2Battle) OpenChest();
 		else if (phase == BattlePhase.OutOfCards) Finish("player ran out of cards");
@@ -213,6 +245,8 @@ public static class BattleBot
 		info.AutoBattleSetting = ringTap.Length == 0;
 		// Skip the cutscene that plays before a quest's first win.
 		if (quest.NisPreLaunch != null) typeof(QuestData).GetProperty("NisPreLaunch").SetValue(quest, null, null);
+		PlayerInfoScript saved = PlayerInfoScript.GetInstance();
+		Note("save at the menu: " + saved.DeckManager.CardCount() + " cards, box " + saved.MaxInventory + ", " + saved.Coins + " coins, " + saved.Gems + " gems");
 		Shot("menu");
 		if (runNation.Length > 0)
 		{
@@ -289,6 +323,7 @@ public static class BattleBot
 		RunState run = RunState.Current;
 		Transform root = screen.transform;
 		Action<string> click = name => runSteps.Enqueue(() => Click(root.Cast<Transform>().Last(), name));
+		Action<string> hover = name => runSteps.Enqueue(() => UnityEngine.EventSystems.ExecuteEvents.Execute(GameObject.Find(name), new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current), UnityEngine.EventSystems.ExecuteEvents.pointerEnterHandler));
 		Action<string> shot = name => runSteps.Enqueue(() => Shot("run-" + name));
 		if (!screen.IsOpen)
 		{
@@ -303,27 +338,46 @@ public static class BattleBot
 			click("Nation " + runNation);
 			shot("Nations-picked");
 			click("Begin");
-			// BOT_RUN_LATE=<health>: walks straight to the last stop before the camp, with that much health left.
+			// BOT_RUN_LATE=<health>: walks straight to a stable, with that much health left and two mount cards.
 			if (Env("BOT_RUN_LATE", "").Length > 0) runSteps.Enqueue(() =>
 			{
 				RunState late = RunState.Current;
-				while (late.Here == null || late.Here.Next.All(i => late.Map[i].Stop != RunStop.Camp)) { late.At = late.Choices().First(); late.Visited.Add(late.At); }
+				Func<int, bool> toStable = null;
+				toStable = i => late.Map[i].Stop == RunStop.Stable || late.Map[i].Next.Any(toStable);
+				while (late.Here == null || late.Here.Next.All(i => late.Map[i].Stop != RunStop.Stable)) { late.At = late.Choices().First(toStable); late.Visited.Add(late.At); }
 				late.Health = int.Parse(Env("BOT_RUN_LATE", ""));
+				late.Deck.Add(new RunCard("Spell_Mount_Raptor"));
+				late.Deck.Add(new RunCard("Spell_Mount_Tyrannosaur"));
 				click("Deck");
 				click("Back");
 			});
 			break;
 		case "Map":
-			// Elites and armories first, to see everything.
+			// Stables, elites and armories first, to see everything.
 			if (runFights < 3 || run.Busy) shot("Map");
-			click("Stop " + run.Choices().OrderBy(i => run.Map[i].Stop == RunStop.Battle ? 1 : 0).First());
+			click("Stop " + run.Choices().OrderBy(i => run.Map[i].Stop == RunStop.Stable ? 0 : run.Map[i].Stop == RunStop.Battle ? 2 : 1).First());
 			if (runFights < 3 || run.Busy) shot("Map-stop");
 			click("Go");
 			break;
 		case "Offer":
 			shot("Offer-" + run.Here.Stop);
+			hover("Take 0");
+			shot("Offer-notes");
 			int had = run.Deck.Count;
 			string wanted = run.Offers[0].Cards[1];
+			if (run.Offers[0].Stable)
+			{
+				click("Take 1");
+				shot("Mount");
+				click("Saddle");
+				shot("Saddle");
+				click("Card 0");
+				runSteps.Enqueue(() => Check(run.Deck.Count == had && run.Deck.Any(c => c.Mount == wanted), "saddled " + string.Join(",", run.Deck.Where(c => c.Mount == wanted).Select(c => c.Id).ToArray())));
+				click("Deck");
+				shot("Saddled");
+				click("Back");
+				break;
+			}
 			if (run.Visited.Count == 2 && !runSkipped)
 			{
 				runSkipped = true;
@@ -354,6 +408,16 @@ public static class BattleBot
 			shot("Army");
 			click("Back");
 			runSteps.Enqueue(() => Check(JsonUtility.ToJson(RunState.Load()) == JsonUtility.ToJson(run), "the finished run is on disk"));
+			runSteps.Enqueue(() => Check(Owned(PlayerInfoScript.GetInstance()) == ownedBefore, "nothing gained before the chest is opened"));
+			int found = 0;
+			if (runFights > 0 && run.FightsWon > 0)
+			{
+				click("Chests");
+				runSteps.Enqueue(() => { found = screen.GetComponentsInChildren<RunReveal>().Length; Note("chest of " + found); Wait(3); });
+				shot("Chest");
+				click("Back");
+				runSteps.Enqueue(() => Check(RunRecord.Current.Chests.Count == 0, "chest is gone"));
+			}
 			click("Close");
 			runSteps.Enqueue(() =>
 			{
@@ -362,7 +426,9 @@ public static class BattleBot
 				Note("menu state " + MenuController.GetInstance().MenuState + ", entrance " + (GameObject.Find("Expedition") != null));
 				Check(UnityEngine.Object.FindObjectsByType<UICamera>(FindObjectsSortMode.None).Any(c => c.enabled), "the menu works again");
 				string owned = Owned(PlayerInfoScript.GetInstance());
-				Check(owned == ownedBefore, "collection untouched: " + owned);
+				int cardsBefore = int.Parse(ownedBefore.Split(' ')[0]);
+				Check(owned == (cardsBefore + found) + ownedBefore.Substring(ownedBefore.IndexOf(' ')), "only the chest's cards were added: " + owned);
+				Note("commanders: " + LeaderManager.Instance.leaders.Count);
 				Finish("expedition ended: " + run.End + " after " + runFights + " fights");
 			});
 			break;
@@ -409,7 +475,8 @@ public static class BattleBot
 		if (Env("BOT_RUN_WIN", "") == "1" && turn > 1)
 		{
 			game.SetHealth(PlayerType.Opponent, Math.Min(game.GetHealth(PlayerType.Opponent), 1));
-			game.SetHealth(PlayerType.User, Math.Max(game.GetHealth(PlayerType.User), 20));
+			game.SetHealth(PlayerType.User, Math.Max(game.GetHealth(PlayerType.User), RunState.Current.MaxHealth));
+			for (int i = 0; i < 4; i++) if (game.GetLane(PlayerType.Opponent, i).HasCreature()) game.RemoveCardFromPlay(PlayerType.Opponent, i, CardType.Creature);
 		}
 		// Otherwise the boss fight starts with an empty deck, to run out of cards.
 		else if (Env("BOT_RUN_WIN", "") != "1" && RunState.Current.Here.Stop == RunStop.Boss && turn <= 2)
@@ -653,7 +720,7 @@ public static class BattleBot
 		{
 			var listener = (CardScript)typeof(GameState).GetField("TargetingListener", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(game);
 			PlayerType side = phase == BattlePhase.P1SetupLanePlyr ? PlayerType.User : PlayerType.Opponent;
-			Lane target = listener == null ? null : game.GetLanes(side).OrderBy(l => l.HasCreature() && l.GetCreature().GearCard != null).FirstOrDefault(l => listener.SelectionFilter(l));
+			Lane target = listener == null ? null : game.GetLanes(side).OrderBy(l => l.HasCreature() && (l.GetCreature().GearCard != null || l.GetCreature().SteedCard != null)).FirstOrDefault(l => listener.SelectionFilter(l));
 			if (target != null && listener.Flooping) { Note("  targets lane " + target.Index); game.SelectTarget(target.Index); Wait(0.5); return; }
 		}
 		double waited = EditorApplication.timeSinceStartup - floopStarted;
@@ -670,10 +737,11 @@ public static class BattleBot
 		if (Floop()) return;
 		foreach (CardItem card in game.GetHand(PlayerType.User).OrderByDescending(c => c.Form.Cost).ToList())
 		{
-			if (card.Form.Gear != Gear.None && game.GetLanes(PlayerType.User).Any(l => l.HasCreature() && l.GetCreature().GearCard == null) && card.Form.CanPlay(PlayerType.User, -1))
+			bool mount = card.Form.Steed != Steed.None;
+			if ((mount || card.Form.Gear != Gear.None) && game.GetLanes(PlayerType.User).Any(l => l.HasCreature() && (mount ? l.GetCreature().SteedCard == null && Mounts.CanRide(l.GetCreature().Data.Form) : l.GetCreature().GearCard == null)) && card.Form.CanPlay(PlayerType.User, -1))
 			{
 				Note("player plays " + card.Form.Name);
-				Count(played, "player gear", 1);
+				Count(played, mount ? "player mount" : "player gear", 1);
 				// What happens once a spell card has been dragged onto the board.
 				PanelManagerBattle panels = PanelManagerBattle.GetInstance();
 				panels.StartCoroutine(panels.PlaySpellFx(card, PlayerType.User));
@@ -758,18 +826,25 @@ public static class BattleBot
 			cam.targetTexture = null;
 		}
 		// Our own screens are drawn over all cameras, so they need one here.
-		RunScreen screen = UnityEngine.Object.FindFirstObjectByType<RunScreen>();
-		if (screen != null)
+		foreach (Canvas canvas in UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None).Where(c => c.isRootCanvas && c.renderMode == RenderMode.ScreenSpaceOverlay).OrderBy(c => c.sortingOrder))
 		{
 			Camera lens = new GameObject("Lens").AddComponent<Camera>();
 			lens.clearFlags = CameraClearFlags.Depth;
-			lens.cullingMask = 1 << screen.gameObject.layer;
+			lens.cullingMask = 1 << canvas.gameObject.layer;
 			lens.transform.position = new Vector3(0f, 9000f, 0f);
 			lens.targetTexture = rt;
-			Canvas canvas = screen.GetComponent<Canvas>();
 			canvas.renderMode = RenderMode.ScreenSpaceCamera;
 			canvas.worldCamera = lens;
 			Canvas.ForceUpdateCanvases();
+			if (canvas.GetComponent<CardNotes>() != null)
+			{
+				// Its place depends on the shape of the picture.
+				Camera[] cams = Camera.allCameras.Where(c => c.targetTexture == null).ToArray();
+				foreach (Camera cam in cams) cam.targetTexture = rt;
+				canvas.SendMessage("LateUpdate");
+				foreach (Camera cam in cams) cam.targetTexture = null;
+				Canvas.ForceUpdateCanvases();
+			}
 			lens.Render();
 			canvas.renderMode = RenderMode.ScreenSpaceOverlay;
 			canvas.worldCamera = null;

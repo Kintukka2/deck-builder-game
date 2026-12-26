@@ -1,0 +1,123 @@
+diff --git a/Assets/Scripts/Assembly-CSharp/CardDataManager.cs b/Assets/Scripts/Assembly-CSharp/CardDataManager.cs
+--- a/Assets/Scripts/Assembly-CSharp/CardDataManager.cs
++++ b/Assets/Scripts/Assembly-CSharp/CardDataManager.cs
+@@ -133,6 +133,7 @@ public class CardDataManager : ILoadable
+ 			FillCardData(dict3, CurrentCard3);
+ 			CurrentCard3.ParticleName = TFUtils.LoadString(dict3, "Particles");
+ 			CurrentCard3.Gear = (Gear)Enum.Parse(typeof(Gear), TFUtils.LoadString(dict3, "Gear", "None"));
++			CurrentCard3.Steed = (Steed)Enum.Parse(typeof(Steed), TFUtils.LoadString(dict3, "Steed", "None"));
+ 			Cards.Add(CurrentCard3.ID, CurrentCard3);
+ 			CardsByType[2].Add(CurrentCard3.ID, CurrentCard3);
+ 			if (LoadingManager.ShouldYield())
+diff --git a/Assets/Scripts/Assembly-CSharp/CardForm.cs b/Assets/Scripts/Assembly-CSharp/CardForm.cs
+--- a/Assets/Scripts/Assembly-CSharp/CardForm.cs
++++ b/Assets/Scripts/Assembly-CSharp/CardForm.cs
+@@ -43,6 +43,8 @@ public abstract class CardForm
+ 
+ 	public Gear Gear { get; set; }
+ 
++	public Steed Steed { get; set; }
++
+ 	public Quality Quality { get; set; }
+ 
+ 	public AbilityType AbilityType { get; set; }
+diff --git a/Assets/Scripts/Assembly-CSharp/CardItem.cs b/Assets/Scripts/Assembly-CSharp/CardItem.cs
+--- a/Assets/Scripts/Assembly-CSharp/CardItem.cs
++++ b/Assets/Scripts/Assembly-CSharp/CardItem.cs
+@@ -25,15 +25,35 @@ public class CardItem
+ 	// Trained at the camp of an Expedition.
+ 	public bool Trained { get; set; }
+ 
++	// The mount a Stablemaster gave this creature for the rest of an Expedition, or null.
++	public CardForm Saddled { get; set; }
++
+ 	public int ATK
+ 	{
+ 		get
+ 		{
+-			return Level * Form.BaseATK + (Trained ? RunRules.TrainingBonus(Form.BaseATK) : 0);
++			return OwnATK + ((Saddled == null) ? 0 : Saddled.BaseVal1);
+ 		}
+ 	}
+ 
+ 	public int DEF
++	{
++		get
++		{
++			return OwnDEF + ((Saddled == null) ? 0 : Saddled.BaseVal2);
++		}
++	}
++
++	// Without the mount it was given.
++	public int OwnATK
++	{
++		get
++		{
++			return Level * Form.BaseATK + (Trained ? RunRules.TrainingBonus(Form.BaseATK) : 0);
++		}
++	}
++
++	public int OwnDEF
+ 	{
+ 		get
+ 		{
+@@ -69,7 +89,7 @@ public class CardItem
+ 	{
+ 		get
+ 		{
+-			return Form.RawDescription.Replace("<val1>", Val1.ToString()).Replace("<val2>", Val2.ToString());
++			return Form.RawDescription.Replace("<val1>", Val1.ToString()).Replace("<val2>", Val2.ToString()) + Mounts.DescribeSaddle(this);
+ 		}
+ 	}
+ 
+diff --git a/Assets/Scripts/Assembly-CSharp/CreatureScript.cs b/Assets/Scripts/Assembly-CSharp/CreatureScript.cs
+--- a/Assets/Scripts/Assembly-CSharp/CreatureScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/CreatureScript.cs
+@@ -27,6 +27,9 @@ public class CreatureScript : CardScript
+ 	// A mounted creature that has lost its mount or its rider. See Mounts.
+ 	public bool OnFoot { get; set; }
+ 
++	// The mount card played on this creature, or null. See Mounts.
++	public CardItem SteedCard { get; set; }
++
+ 	// The gear card this creature wears, or null, and what other gear has done to it. See Gears.
+ 	public CardItem GearCard { get; set; }
+ 
+@@ -41,12 +44,12 @@ public class CreatureScript : CardScript
+ 
+ 	public int BaseATK
+ 	{
+-		get { return OnFoot ? Mounts.Survivor(base.Data.Form.Mount, base.Data.ATK) : base.Data.ATK; }
++		get { return Mounts.BaseATK(this); }
+ 	}
+ 
+ 	public int BaseDEF
+ 	{
+-		get { return OnFoot ? Mounts.Survivor(base.Data.Form.Mount, base.Data.DEF) : base.Data.DEF; }
++		get { return Mounts.BaseDEF(this); }
+ 	}
+ 
+ 	public int ATK
+diff --git a/Assets/Scripts/Assembly-CSharp/GameState.cs b/Assets/Scripts/Assembly-CSharp/GameState.cs
+--- a/Assets/Scripts/Assembly-CSharp/GameState.cs
++++ b/Assets/Scripts/Assembly-CSharp/GameState.cs
+@@ -759,6 +759,7 @@ public class GameState
+ 		CardScript cardScript = Lanes[(int)player, lane].Scripts[(int)type];
+ 		cardScript.Flooped = false;
+ 		Gears.Drop(cardScript as CreatureScript);
++		Mounts.Drop(cardScript as CreatureScript);
+ 		for (int i = 0; i < 4; i++)
+ 		{
+ 			for (int j = 0; j < 2; j++)
+diff --git a/Assets/Scripts/Assembly-CSharp/Polymorph.cs b/Assets/Scripts/Assembly-CSharp/Polymorph.cs
+--- a/Assets/Scripts/Assembly-CSharp/Polymorph.cs
++++ b/Assets/Scripts/Assembly-CSharp/Polymorph.cs
+@@ -153,7 +153,7 @@ public class Polymorph : SpellScript
+ 	{
+ 		CreatureScript creatureScript = target as CreatureScript;
+ 		creatureScript.FloopDisabled = true;
+-		creatureScript.OnFoot = creatureScript.Data.Form.Mount != Mount.None;     // whatever it is now, it isn't mounted
++		Mounts.Unhorse(creatureScript);     // whatever it is now, it isn't mounted
+ 		creatureScript.ATKMod = 1 - creatureScript.BaseATK;
+ 		creatureScript.DEFMod = 1 - creatureScript.BaseDEF;
+ 		return true;

@@ -9,7 +9,8 @@ public enum RunStop
 	Elite,
 	Armory,
 	Camp,
-	Boss
+	Boss,
+	Stable          // new kinds go last: saved runs store the number
 }
 
 public enum RunEnd
@@ -25,6 +26,7 @@ public class RunCard
 {
 	public string Id;
 	public bool Trained;
+	public string Mount;        // the mount card a Stablemaster gave it for good
 
 	public RunCard()
 	{
@@ -37,7 +39,8 @@ public class RunCard
 
 	public CardItem ToCard()
 	{
-		return new CardItem(CardDataManager.Instance.GetCard(Id)) { Trained = Trained, IsNew = false };
+		CardForm mount = string.IsNullOrEmpty(Mount) ? null : CardDataManager.Instance.GetCard(Mount);
+		return new CardItem(CardDataManager.Instance.GetCard(Id)) { Trained = Trained, Saddled = mount, IsNew = false };
 	}
 }
 
@@ -62,6 +65,7 @@ public class RunNode
 public class RunOffer
 {
 	public string Title;
+	public bool Stable;         // mounts, that can also be given to a creature for good
 	public List<string> Cards = new List<string>();
 }
 
@@ -125,7 +129,7 @@ public class RunState
 	private bool IsUsable()
 	{
 		return Map.Count > 0 && At < Map.Count && Deck.Count > 0
-			&& Deck.TrueForAll(card => CardDataManager.Instance.GetCard(card.Id, false) != null)
+			&& Deck.TrueForAll(card => CardDataManager.Instance.GetCard(card.Id, false) != null && (string.IsNullOrEmpty(card.Mount) || CardDataManager.Instance.GetCard(card.Mount, false) != null))
 			&& Offers.TrueForAll(offer => offer.Cards.TrueForAll(id => CardDataManager.Instance.GetCard(id, false) != null));
 	}
 

@@ -1,4 +1,6 @@
 using System;
+using System.Linq;
+using System.Collections.Generic;
 using UnityEngine;
 
 // Gear: cards that are attached to one of your creatures. One piece per creature; it stays through the fall
@@ -39,7 +41,7 @@ public static class Gears
 
 	public static string TypeName(CardForm card, string otherwise)
 	{
-		return (card.Gear == Gear.None) ? otherwise : "Gear";
+		return (card.Gear != Gear.None) ? "Gear" : ((card.Steed != Steed.None) ? "Mount" : otherwise);
 	}
 
 	// For the card shown when you tap a creature in play.
@@ -50,13 +52,25 @@ public static class Gears
 			for (int i = 0; i < 4; i++)
 			{
 				CreatureScript creature = GameState.Instance.GetCreature(side, i);
-				if (creature != null && creature.Data == card && creature.GearCard != null)
+				if (creature != null && creature.Data == card)
 				{
-					return "\nGear: " + creature.GearCard.Form.Name + ".";
+					return ((creature.SteedCard == null) ? string.Empty : "\nRiding: " + creature.SteedCard.Form.Name)
+						+ ((creature.GearCard == null) ? string.Empty : "\nGear: " + creature.GearCard.Form.Name);
 				}
 			}
 		}
 		return string.Empty;
+	}
+
+	// The mount and gear cards a creature in play has on.
+	public static IEnumerable<CardItem> WornBy(CardItem card)
+	{
+		if (GameState.Instance == null || !GameState.Instance.IsSetUp)
+		{
+			return new CardItem[0];
+		}
+		return Enumerable.Range(0, 8).Select(i => GameState.Instance.GetCreature(i / 4, i % 4)).Where(creature => creature != null && creature.Data == card)
+			.SelectMany(creature => new[] { creature.SteedCard, creature.GearCard }).Where(worn => worn != null).ToList();
 	}
 
 	public static void Equip(CreatureScript creature, CardItem gear)
@@ -78,13 +92,19 @@ public static class Gears
 		}
 		CardItem gear = creature.GearCard;
 		creature.GearCard = null;
+		Return(creature, gear);
+	}
+
+	// A card that was on this creature goes back to its owner's hand, or is discarded when that is full.
+	public static void Return(CreatureScript creature, CardItem card)
+	{
 		if (creature.GameInstance.GetCardsInHand(creature.Owner) < GameState.MAX_HAND)
 		{
-			creature.GameInstance.PlaceCardInHand(creature.Owner, gear);
+			creature.GameInstance.PlaceCardInHand(creature.Owner, card);
 		}
 		else
 		{
-			creature.GameInstance.DiscardCard(creature.Owner, gear);
+			creature.GameInstance.DiscardCard(creature.Owner, card);
 		}
 	}
 

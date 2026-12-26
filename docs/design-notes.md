@@ -51,7 +51,7 @@ First version, in `Mounts.cs`; which cards are mounted is data (`patches/010-mou
   Pirate Bear, and their Gold versions.
 - The enemy AI counts the second life. The look is the same model, smaller, until there is art.
 - Balance is parked: with mounts, Emerald, Frostfang and Sapphire win about 60% in the simulator.
-- Later, with the run: mount cards that put a rider back in the saddle.
+- Mount cards put a rider back in the saddle, see "Mount cards and the Stablemaster".
 
 ## Gear
 
@@ -91,8 +91,8 @@ Where the ideas come from:
 
 ## Next
 
-Joining it all up: the Stablemaster and Forge as stops, remounting, mounts as rewards, and runs that feed the
-collection (chests, unlocked commanders and starting decks).
+Two more stops for the Expedition: the Forge (fuse two cards into one) and a place to remove cards. Then artifacts
+that last a whole run, and starting decks unlocked by playing.
 
 Later: the campaign becomes a story mode with one chapter per nation. Until then it stays as it is, for
 collecting cards and practising.
@@ -100,15 +100,24 @@ collecting cards and practising.
 ## The Expedition (roguelite run)
 
 A separate mode, started with the Expedition button on the main menu and the battle menu. It has its own map,
-deck and save file (`expedition.json`) and never touches the collection, coins, quests or the campaign.
+deck and save file (`expedition.json`) and never touches coins, quests or the campaign. Only the chest at the end
+of a run adds to the collection.
 
 - Pick a nation: 12 cards (its cheap creatures, one big one, Spiked Barding, War Banner), 45 health, a commander.
-- The map has 7 steps: 4 with branches, then always one camp and the boss. A run is 5 or 6 fights.
-- Battle: one of three cards. Elite: tougher, with one of three pieces of gear as well. Armory: gear without a fight.
+- The map has 7 steps: 4 with branches, then always one camp and the boss. A run is 4 to 6 fights.
+- Battle: one of three cards. Elite: tougher, with gear or a mount as well. Armory: gear without a fight.
+- Stablemaster: one of three mounts, without a fight. At least one on every map.
 - Camp: heal 30%, or train one creature (+30% attack and health).
 - Wounds carry over, with 6 health back after a win. Losing a fight ends the run.
 - Out of cards: the discard pile is shuffled back in and hunger costs 2 health, then 4, then 6. No gems.
 - Leaving a fight through the pause menu lets you start that fight again.
+- The pages are built from the game's own buttons, frames, card frames and board until the art overhaul.
+  `RunWidgets.Art` fetches a piece by its name in the port's atlases (`patches/012-expedition.sh` makes them loadable);
+  a missing piece falls back to a plain box. The big red button is BATTLE! with its painted word covered.
+- Cards on these pages copy the original card (`DeckCard.prefab`): Attack and Defense in the bottom corners, stars
+  between them, the text straight under the name, the original font. Keywords, worn gear and flavor text are explained
+  in a box beside an enlarged card, here and in battle (`CardNotes.cs`).
+- All text follows [card-text.md](card-text.md).
 - Commanders and arenas are borrowed from the campaign's quests, the boss is always the Ice King's arena.
 
 What it borrows, and from where:
@@ -125,7 +134,39 @@ Ideas kept for later: removing cards at a stop (Wildfrost), artifacts and unlock
 (Tape to Tape), three acts.
 
 The rules and all numbers are in `RunRules.cs`, the map in `RunMap.cs`, the screens in `RunScreen.cs`. The numbers
-are rough: the AI playing its cards well but choosing paths and rewards at random wins 35-40% of its runs and loses the first fight 1% of the time.
+are rough: the AI playing its cards well but choosing paths and rewards at random wins about 40% of its runs and loses the first fight 1% of the time.
+
+### Mount cards and the Stablemaster
+
+| Mount | Magic | What it gives |
+|---|---|---|
+| Swift Raptor | 1 | +3 attack |
+| War Triceratops | 2 | +8 health |
+| Armored Ankylosaur | 2 | +3 health, takes 2 less from every hit |
+| Storm Pterosaur | 2 | +2 attack, fighting a creature also hits the enemy hero for 2 |
+| Tyrannosaur | 3 | +6 attack, +6 health |
+
+A mount offers a choice. **Take the card**: play it on any creature that can ride (not beasts) in a fight, also to
+put a fallen rider back in the saddle; a mount that is replaced goes back to hand. **Saddle a creature**: it rides
+that mount in every fight of the run, for no magic. When a mount falls, its rider fights on at 1/3.
+The rules are in `Mounts.cs`, the numbers in `patches/013-stables.sh`.
+
+### Chests: what a run unlocks
+
+| How far | Chest | Inside |
+|---|---|---|
+| Won a fight | Supply | 2 cards |
+| Reached the camp | War | 3 cards, one uncommon or better, one mount or gear |
+| Won the run | Royal | 4 cards, one rare, one mount, 25% gold versions, and the nation's commander the first time |
+
+Chests are kept in `expedition-record.json` until opened, with the number of wins per nation. Mount cards are only
+found this way. The card box is opened to 500, the port's own maximum, so chests always fit.
+
+| Idea | From |
+|---|---|
+| Every run counts towards unlocks, won or lost | [Slay the Spire](https://saschb2b.github.io/game-mechanics/games/slay-the-spire/ascension) |
+| An upgrade fixed to one card for the rest of the run | [Wildfrost's charms](https://wildfrostwiki.com/Charms) |
+| Mounts and riders as separate cards | [Magic's Saddle](https://mtg.wiki/page/Saddle) |
 
 ## Battle rules (from Card Wars, to adapt)
 
@@ -282,11 +323,19 @@ in long ones Sapphire.
 - Decks are creatures only, with commander abilities off. Spells, buildings, commanders and human
   play are not measured.
 
-## The port talks to a live server
+## Offline only
 
-In Play mode the port signs in as a guest and uploads its save to the port author's server
-(`server_url` in `StreamingAssets/server_settings.json`). If the server can't be reached it runs
-offline with a local save. The battle bot always runs with the address pointed at this machine.
+The game makes no connections: no sign-in, no save upload, no content downloads, no tracking. The switch is
+`Offline.cs`; `patches/014-offline.*` makes every place that used the network ask it, and takes the port author's
+server out of `server_settings.json`. The original game's Kochava tracking is off regardless of the switch.
+
+- The save is `game.json` in Unity's data folder for the game, the same file as before.
+- `game.backup.json` is the save as it was when the game last started. If `game.json` can't be read, the backup
+  takes its place and the broken file is kept as `game.broken.json`.
+- Card files the old server sent earlier are ignored, because they would hide ours.
+- Deck Wars says "Connection Failed"; the account transfer buttons are hidden.
+- The save is not copied to other computers. For that, run a server of our own, put its address in
+  `server_settings.json` and set `Offline.On` to false.
 
 ## Automated battle test
 
@@ -310,7 +359,6 @@ prints nothing, so use `UnityEngine.Debug` when a message has to appear.
 
 ## Open questions
 
-- Revisit: switch the game to offline only (kept online for now, see "The port talks to a live server").
 - Balance work is parked until more of the game exists.
 - Going first is a big advantage: give the second player extra magic?
 - Names for the third chest tier and the fourth quality tier.

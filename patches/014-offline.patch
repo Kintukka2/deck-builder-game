@@ -1,0 +1,318 @@
+diff --git a/Assets/Scripts/Assembly-CSharp/Game.cs b/Assets/Scripts/Assembly-CSharp/Game.cs
+--- a/Assets/Scripts/Assembly-CSharp/Game.cs
++++ b/Assets/Scripts/Assembly-CSharp/Game.cs
+@@ -278,8 +278,54 @@ public class Game
+ 		_finishedAccess = true;
+ 	}
+ 
++	private bool backedUp;
++
++	private const string BACKUP_FILE = "game.backup.json";
++
++	private static string SavePath(string file)
++	{
++		return Path.Combine(Application.persistentDataPath, Path.GetFileName(file));
++	}
++
++	// The key the save is scrambled with. Without it the save can't be read any more.
++	public static int? SaveKey
++	{
++		get
++		{
++			return PlayerPrefs.HasKey(GameCrypto.PlayerPrefsIndexKey) ? PlayerPrefs.GetInt(GameCrypto.PlayerPrefsIndexKey) : (int?)null;
++		}
++		set
++		{
++			if (value.HasValue) PlayerPrefs.SetInt(GameCrypto.PlayerPrefsIndexKey, value.Value);
++		}
++	}
++
++	// No server keeps a second copy any more, so the save as it was loaded is kept before the first new one.
+ 	private void BackupLocally()
+ 	{
++		if (backedUp || !File.Exists(SavePath(gameFile)))
++		{
++			return;
++		}
++		backedUp = true;
++		File.Copy(SavePath(gameFile), SavePath(BACKUP_FILE), true);
++	}
++
++	// Puts the backup in place of a save that can't be read, and keeps the broken one next to it.
++	public bool RestoreBackup()
++	{
++		if (gameFile == null || !File.Exists(SavePath(BACKUP_FILE)))
++		{
++			return false;
++		}
++		if (File.Exists(SavePath(gameFile)))
++		{
++			File.Copy(SavePath(gameFile), SavePath("game.broken.json"), true);
++			File.Delete(SavePath(gameFile));
++		}
++		File.Move(SavePath(BACKUP_FILE), SavePath(gameFile));
++		TFUtils.WarnLog("The save could not be read; the backup from the last start is used instead");
++		return true;
+ 	}
+ 
+ 	public void SaveLocally(string json_gamestate)
+@@ -287,6 +333,7 @@ public class Game
+ 		if (gameFile != null)
+ 		{
+ 			TFUtils.DebugLog("Game.SaveLocally: " + json_gamestate, "saveload");
++			BackupLocally();
+ 			GameCrypto.EncryptAndSave(gameFile, json_gamestate);
+ 		}
+ 	}
+diff --git a/Assets/Scripts/Assembly-CSharp/GuestAuth.cs b/Assets/Scripts/Assembly-CSharp/GuestAuth.cs
+--- a/Assets/Scripts/Assembly-CSharp/GuestAuth.cs
++++ b/Assets/Scripts/Assembly-CSharp/GuestAuth.cs
+@@ -58,6 +58,12 @@ public static class GuestAuth
+ 	// Calls done(true) once signed in, or done(false) when the server can't be reached (play offline).
+ 	public static IEnumerator SignIn(Action<bool> done)
+ 	{
++		if (Offline.On)
++		{
++			yield return null;
++			done(false);
++			yield break;
++		}
+ 		// Give SQSettings' startup load a moment so SERVER_URL doesn't fall back to a blocking read.
+ 		float waitUntil = Time.realtimeSinceStartup + 10f;
+ 		while (!SQSettings.SettingsLoaded && Time.realtimeSinceStartup < waitUntil)
+@@ -103,7 +109,7 @@ public static class GuestAuth
+ 	// Calls done(code), or done(null) when there is no account or the server can't be reached.
+ 	public static IEnumerator GetTransferCode(Action<string> done)
+ 	{
+-		if (!HasToken)
++		if (Offline.On || !HasToken)
+ 		{
+ 			done(null);
+ 			yield break;
+@@ -121,6 +127,11 @@ public static class GuestAuth
+ 	// Calls done(true, null) on success, or done(false, message) with the server's message.
+ 	public static IEnumerator Redeem(string code, Action<bool, string> done)
+ 	{
++		if (Offline.On)
++		{
++			done(false, "This version plays offline.");
++			yield break;
++		}
+ 		WWWForm form = new WWWForm();
+ 		form.AddField("code", code ?? string.Empty);
+ 		using (UnityWebRequest req = UnityWebRequest.Post(serverUrl + "account/redeem", form))
+@@ -179,7 +190,9 @@ public static class GuestAuth
+ 	{
+ 		string user = PlayerPrefs.GetString(UserKey, string.Empty);
+ 		string savedToken = PlayerPrefs.GetString(TokenKey, string.Empty);
++		int? saveKey = Game.SaveKey;
+ 		PlayerPrefs.DeleteAll();
++		Game.SaveKey = saveKey;
+ 		if (!string.IsNullOrEmpty(savedToken))
+ 		{
+ 			PlayerPrefs.SetString(UserKey, user);
+diff --git a/Assets/Scripts/Assembly-CSharp/OptionsScript.cs b/Assets/Scripts/Assembly-CSharp/OptionsScript.cs
+--- a/Assets/Scripts/Assembly-CSharp/OptionsScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/OptionsScript.cs
+@@ -41,6 +41,17 @@ public class OptionsScript : MonoBehaviour
+ 
+ 	private void OnEnable()
+ 	{
++		if (Offline.On)
++		{
++			// Moving an account to another device needs a server.
++			foreach (UIButtonMessage button in GetComponentsInChildren<UIButtonMessage>(true))
++			{
++				if (button.functionName == "OnGetTransferCode" || button.functionName == "OnEnterTransferCode")
++				{
++					button.transform.parent.gameObject.SetActive(false);
++				}
++			}
++		}
+ 		UpdateSliders();
+ 	}
+ 
+diff --git a/Assets/Scripts/Assembly-CSharp/PlayerInfoScript.cs b/Assets/Scripts/Assembly-CSharp/PlayerInfoScript.cs
+--- a/Assets/Scripts/Assembly-CSharp/PlayerInfoScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/PlayerInfoScript.cs
+@@ -2412,7 +2412,10 @@ public class PlayerInfoScript : MonoBehaviour
+ 			{
+ 				Singleton<AnalyticsManager>.Instance.LogDebug("corrupted_save", -1, -1);
+ 			}
+-			SessionManager.GetInstance().ClearSaveStateLocal();
++			if (!SessionManager.GetInstance().RestoreBackup())
++			{
++				SessionManager.GetInstance().ClearSaveStateLocal();
++			}
+ 		}
+ 	}
+ 
+diff --git a/Assets/Scripts/Assembly-CSharp/SLOTAtlasManager.cs b/Assets/Scripts/Assembly-CSharp/SLOTAtlasManager.cs
+--- a/Assets/Scripts/Assembly-CSharp/SLOTAtlasManager.cs
++++ b/Assets/Scripts/Assembly-CSharp/SLOTAtlasManager.cs
+@@ -329,6 +329,14 @@ public class SLOTAtlasManager : SLOTGameSingleton<SLOTAtlasManager>
+ 
+ 	private IEnumerator LoadTextureCoroutine(string origTextureFilename, string url, LoadTextureCallback callback, bool cacheInMemory, bool persistent, string textureName, bool useLastEtag = true, string etag = null)
+ 	{
++		if (Offline.On)
++		{
++			if (callback != null)
++			{
++				callback(null, textureName);
++			}
++			yield break;
++		}
+ 		bool loaded = false;
+ 		string lastEtagPath = null;
+ 		if (persistent && textureName != null)
+@@ -405,6 +413,10 @@ public class SLOTAtlasManager : SLOTGameSingleton<SLOTAtlasManager>
+ 
+ 	private void LoadTextureFromCacheOrServer(string origTextureFilename, string eTag = null, string textureName = null, bool cacheInMemory = false, bool persistent = false, string lastEtagPath = null, int retryCount = 0)
+ 	{
++		if (Offline.On)
++		{
++			return;
++		}
+ 		string text = Path.Combine(ASSET_BUNDLE_SERVER_TEXTURES_URL_HTTP, origTextureFilename);
+ 		WebClientParams webClientParams = new WebClientParams();
+ 		webClientParams.origTextureFilename = origTextureFilename;
+diff --git a/Assets/Scripts/Assembly-CSharp/Session.cs b/Assets/Scripts/Assembly-CSharp/Session.cs
+--- a/Assets/Scripts/Assembly-CSharp/Session.cs
++++ b/Assets/Scripts/Assembly-CSharp/Session.cs
+@@ -89,7 +89,7 @@ public class Session : IDisposable
+             //{
+             //	flag2 = (bool)dictionary["success"];
+             //}
+-            if (!NetworkError || UsernameExists)
++            if (Offline.On || !NetworkError || UsernameExists)
+ 			{
+ 				if (Session.OnSessionUserLoginFail != null)
+ 				{
+diff --git a/Assets/Scripts/Assembly-CSharp/SessionManager.cs b/Assets/Scripts/Assembly-CSharp/SessionManager.cs
+--- a/Assets/Scripts/Assembly-CSharp/SessionManager.cs
++++ b/Assets/Scripts/Assembly-CSharp/SessionManager.cs
+@@ -389,6 +389,11 @@ public class SessionManager : MonoBehaviour
+ 		}
+ 	}
+ 
++	public bool RestoreBackup()
++	{
++		return session != null && session.TheGame != null && session.TheGame.RestoreBackup();
++	}
++
+ 	public void ClearSaveStateLocal()
+ 	{
+ 		if (session != null && session.TheGame != null)
+diff --git a/Assets/Scripts/Assembly-CSharp/TFUtils.cs b/Assets/Scripts/Assembly-CSharp/TFUtils.cs
+--- a/Assets/Scripts/Assembly-CSharp/TFUtils.cs
++++ b/Assets/Scripts/Assembly-CSharp/TFUtils.cs
+@@ -537,7 +537,8 @@ public class TFUtils
+ 
+ 	public static string GetPersistentAssetsPath()
+ 	{
+-		return Path.Combine(Application.persistentDataPath, "Contents");
++		// Content the old server sent earlier would hide our own card files, so offline it is not looked at.
++		return Path.Combine(Application.persistentDataPath, Offline.On ? "ContentsOffline" : "Contents");
+ 	}
+ 
+ 	public static string GetStreamingAssetsPath()
+diff --git a/Assets/Scripts/Assembly-CSharp/TFWebClient.cs b/Assets/Scripts/Assembly-CSharp/TFWebClient.cs
+--- a/Assets/Scripts/Assembly-CSharp/TFWebClient.cs
++++ b/Assets/Scripts/Assembly-CSharp/TFWebClient.cs
+@@ -61,6 +61,14 @@ public static class TFWebClient
+ 	{
+ 		TFWebResponse response = new TFWebResponse();
+ 		response.Url = url;
++		if (Offline.On)
++		{
++			// Answered like a server that can't be reached, without trying.
++			response.Error = "offline";
++			yield return null;
++			done(response);
++			yield break;
++		}
+ 		Uri uri = new Uri(url);
+ 		using (UnityWebRequest req = new UnityWebRequest(url, method))
+ 		{
+diff --git a/Assets/Scripts/Assembly-CSharp-firstpass/KFFNetwork2.cs b/Assets/Scripts/Assembly-CSharp-firstpass/KFFNetwork2.cs
+--- a/Assets/Scripts/Assembly-CSharp-firstpass/KFFNetwork2.cs
++++ b/Assets/Scripts/Assembly-CSharp-firstpass/KFFNetwork2.cs
+@@ -46,7 +46,7 @@ public class KFFNetwork2 : MonoBehaviour
+ 
+ 	public WWWInfo SendWWWRequestWithForm(WWWForm form, string scriptNameAndParams, WWWInfo.RequestCallback WWWRequestCallback, object callbackParam)
+ 	{
+-		if (scriptNameAndParams != null && scriptNameAndParams.ToLower().StartsWith("https://"))
++		if (Offline.On || (scriptNameAndParams != null && scriptNameAndParams.ToLower().StartsWith("https://")))
+ 		{
+ 			return null;
+ 		}
+diff --git a/Assets/Scripts/Assembly-CSharp-firstpass/Kochava.cs b/Assets/Scripts/Assembly-CSharp-firstpass/Kochava.cs
+--- a/Assets/Scripts/Assembly-CSharp-firstpass/Kochava.cs
++++ b/Assets/Scripts/Assembly-CSharp-firstpass/Kochava.cs
+@@ -316,6 +316,9 @@ public class Kochava : MonoBehaviour
+ 		{
+ 			return;
+ 		}
++		// Usage tracking for the publisher of the original phone game: not in our version.
++		enabled = false;
++		return;
+ 		if ((bool)_S)
+ 		{
+ 			Log("detected two concurrent integration objects - please place your integration object in a scene which will not be reloaded.");
+@@ -532,6 +535,7 @@ public class Kochava : MonoBehaviour
+ 
+ 	private IEnumerator Init_KV(string postData)
+ 	{
++		yield break;
+ 		if (Application.internetReachability == NetworkReachability.NotReachable)
+ 		{
+ 			Log("internet not reachable", KochLogLevel.warning);
+@@ -1015,6 +1019,7 @@ public class Kochava : MonoBehaviour
+ 
+ 	public void ScanWatchlistChanges()
+ 	{
++		return;
+ 		try
+ 		{
+ 			if (!PlayerPrefs.HasKey("watchlistProperties"))
+@@ -1198,6 +1203,7 @@ public class Kochava : MonoBehaviour
+ 
+ 	private void _fireEvent(string eventAction, Dictionary<string, object> eventData)
+ 	{
++		return;
+ 		Dictionary<string, object> dictionary = new Dictionary<string, object>();
+ 		if (!eventData.ContainsKey("usertime"))
+ 		{
+diff --git a/Assets/Scripts/Assembly-UnityScript-firstpass/KFFNetwork.cs b/Assets/Scripts/Assembly-UnityScript-firstpass/KFFNetwork.cs
+--- a/Assets/Scripts/Assembly-UnityScript-firstpass/KFFNetwork.cs
++++ b/Assets/Scripts/Assembly-UnityScript-firstpass/KFFNetwork.cs
+@@ -149,6 +149,14 @@ public class KFFNetwork : MonoBehaviour
+ 
+ 	public virtual WWWInfo SendWWWRequestWithForm(WWWForm form, string url, __WWWInfo_callback_0024callable1_002464_32__ WWWRequestCallback, object callbackParam, bool rawrequest, byte[] postData, Dictionary<string, string> headers)
+ 	{
++		if (Offline.On)
++		{
++			if (WWWRequestCallback != null)
++			{
++				WWWRequestCallback(null, null, "offline", callbackParam);
++			}
++			return null;
++		}
+ 		WWWInfo wWWInfo = null;
+ 		if (activeRequestCount < MAX_CONCURRENT_WWW_REQUEST_COUNT)
+ 		{
+@@ -190,6 +198,14 @@ public class KFFNetwork : MonoBehaviour
+ 
+ 	public virtual WWWInfo LoadFromCacheOrDownload(string url, int version, __WWWInfo_callback_0024callable1_002464_32__ WWWRequestCallback, object callbackParam)
+ 	{
++		if (Offline.On)
++		{
++			if (WWWRequestCallback != null)
++			{
++				WWWRequestCallback(null, null, "offline", callbackParam);
++			}
++			return null;
++		}
+ 		WWWInfo wWWInfo = null;
+ 		if (activeRequestCount < MAX_CONCURRENT_WWW_REQUEST_COUNT)
+ 		{

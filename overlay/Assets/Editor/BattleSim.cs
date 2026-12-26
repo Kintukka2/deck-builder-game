@@ -142,6 +142,12 @@ public static class BattleSim
 					if (run.Offers.Count > 0)
 					{
 						List<string> cards = run.Offers[0].Cards;
+						RunCard rider = run.Deck.Where(RunRules.CanSaddle).OrderByDescending(c => c.ToCard().Form.Cost).FirstOrDefault();
+						if (run.Offers[0].Stable && rider != null && UnityEngine.Random.Range(0, 2) == 0)
+						{
+							RunRules.Saddle(run, cards[UnityEngine.Random.Range(0, cards.Count)], rider);
+							continue;
+						}
 						RunRules.Take(run, cards[UnityEngine.Random.Range(0, cards.Count)]);
 						continue;
 					}

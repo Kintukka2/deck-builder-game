@@ -92,6 +92,7 @@ public static class NationCheck
 		bad += CheckTraits(report);
 		bad += CheckFloops(report);
 		bad += CheckMounts(report);
+		bad += CheckSteeds(report);
 		bad += CheckForecast(report);
 		bad += CheckGear(report);
 		bad += CheckExpedition(report);
@@ -112,7 +113,7 @@ public static class NationCheck
 	private static int CheckExpedition(StringBuilder report)
 	{
 		const int RUNS = 400;
-		int bad = 0, elites = 0, armories = 0, fewest = 99, most = 0, rares = 0, offers = 0;
+		int bad = 0, elites = 0, armories = 0, stables = 0, saddled = 0, fewest = 99, most = 0, rares = 0, offers = 0, royal = 0, gold = 0;
 		Action<bool, string> need = (ok, what) => { if (!ok && ++bad < 20) report.AppendLine("WRONG expedition: " + what); };
 		for (int seed = 1; seed <= RUNS; seed++)
 		{
@@ -136,12 +137,15 @@ public static class NationCheck
 						need(node.Next.Max(n => map[n].Column) <= other.Next.Min(n => map[n].Column), "seed " + seed + " paths cross");
 				if (node.Stop == RunStop.Elite) elites++;
 				if (node.Stop == RunStop.Armory) armories++;
+				if (node.Stop == RunStop.Stable) stables++;
 				if (node.IsFight)
 				{
 					Deck enemy = RunRules.EnemyDeck(run, node);
+					need(enemy.GetCards().Count(card => card.Form.Steed != global::Steed.None) == (node.Stop == RunStop.Boss ? 2 : node.Stop == RunStop.Elite ? 1 : 0), "enemy mounts");
 					need(enemy.CardCount() >= 16 && enemy.GetCards().All(c => c.Form.Faction == Faction.Universal || (int)c.Form.Faction == (int)node.Enemy), "enemy deck");
 				}
 			}
+			need(map.Any(n => n.Stop == RunStop.Stable), "seed " + seed + " has no stable");
 			var random = new System.Random(seed);
 			while (run.End == RunEnd.None)
 			{
@@ -153,7 +157,22 @@ public static class NationCheck
 					if (offer.Cards.Any(id => CardDataManager.Instance.GetCard(id).Rarity >= 4)) rares++;
 					need(offer.Cards.Distinct().Count() == 3, "offer of " + offer.Cards.Count);
 					need(offer.Cards.Select(id => CardDataManager.Instance.GetCard(id).Faction).All(f => f == Faction.Universal || (int)f == (int)nation), "a card this nation can't play");
+					need(offer.Stable == (run.Here.Stop == RunStop.Stable), "mounts for good outside a stable");
 					int size = run.Deck.Count;
+					if (offer.Stable)
+					{
+						need(offer.Cards.All(id => CardDataManager.Instance.GetCard(id).Steed != global::Steed.None), "a stable without mounts");
+						if (seed % 2 == 0)
+						{
+							RunCard rider = run.Deck.FirstOrDefault(RunRules.CanSaddle);
+							need(rider != null, "nobody to saddle for " + nation);
+							CardItem old = rider.ToCard();
+							RunRules.Saddle(run, offer.Cards[0], rider);
+							need(run.Offers.Count == 0 && run.Deck.Count == size && rider.ToCard().ATK + rider.ToCard().DEF > old.ATK + old.DEF && !RunRules.CanSaddle(rider), "saddling");
+							saddled++;
+							continue;
+						}
+					}
 					int take = random.Next(4);
 					RunRules.Take(run, take == 3 ? null : offer.Cards[take]);
 					need(run.Deck.Count == size + (take == 3 ? 0 : 1), "card not added");
@@ -174,19 +193,35 @@ public static class NationCheck
 				else RunRules.Win(run, 25);
 			}
 			need(run.End == RunEnd.Won, "ended " + run.End);
+			foreach (RunChestTier tier in Enum.GetValues(typeof(RunChestTier)))
+			{
+				run.End = (tier == RunChestTier.Royal) ? RunEnd.Won : RunEnd.Lost;
+				var visited = new List<int>(run.Visited);
+				if (tier == RunChestTier.Supply) run.Visited.RemoveAll(i => map[i].Stop == RunStop.Camp);
+				RunChest chest = RunRules.ChestFor(run);
+				run.Visited = visited;
+				List<CardForm> inside = RunRules.CardsIn(chest).ConvertAll(id => CardDataManager.Instance.GetCard(id, false));
+				need(chest.Tier == tier && inside.Count == 2 + (int)tier && inside.All(f => f != null), tier + " chest");
+				need(string.Join(",", RunRules.CardsIn(chest).ToArray()) == string.Join(",", inside.Select(f => f.ID).ToArray()), "a chest changes its mind");
+				if (tier == RunChestTier.Royal) { royal++; need(inside[0].Rarity >= 4 && inside.Any(f => f.Steed != global::Steed.None), "Royal chest too poor: " + string.Join(",", inside.Select(f => f.ID).ToArray())); gold += inside.Count(f => f.Quality == Quality.Gold); }
+				if (tier == RunChestTier.War) need(inside[0].Rarity >= 3 && inside.Any(f => f.Steed != global::Steed.None || f.Gear != Gear.None), "War chest too poor");
+			}
+			run.FightsWon = 0;
+			need(RunRules.ChestFor(run) == null, "a chest for nothing");
+			run.FightsWon = run.Visited.Count(i => map[i].IsFight);
 			fewest = Math.Min(fewest, run.FightsWon);
 			most = Math.Max(most, run.FightsWon);
 		}
-		need(fewest >= 5 && most == 6, "fights per run " + fewest + " to " + most);
+		need(fewest >= 4 && most == 6, "fights per run " + fewest + " to " + most);
 		need(elites > RUNS / 2 && armories > RUNS / 2, "too few elites or armories");
-		if (bad == 0) report.AppendLine("OK " + RUNS + " expeditions: " + fewest + " to " + most + " fights, " + ((float)elites / RUNS).ToString("0.0") + " elites and " + ((float)armories / RUNS).ToString("0.0") + " armories per map, a rare card in " + 100 * rares / offers + "% of rewards");
+		if (bad == 0) report.AppendLine("OK " + RUNS + " expeditions: " + fewest + " to " + most + " fights, " + ((float)elites / RUNS).ToString("0.0") + " elites and " + ((float)armories / RUNS).ToString("0.0") + " armories and " + ((float)stables / RUNS).ToString("0.0") + " stables per map, " + saddled + " creatures saddled, " + gold + " gold cards in " + royal + " Royal chests, a rare card in " + 100 * rares / offers + "% of rewards");
 		return bad;
 	}
 
 	private static CreatureScript Put(PlayerType side, int lane, Faction nation, int atk, int def, Mount mount = Mount.None)
 	{
 		GameState game = GameState.Instance;
-		var card = new CreatureCard { ID = "check", Name = "check", Faction = nation, BaseATK = atk, BaseDEF = def, Type = CardType.Creature, Mount = mount };
+		var card = new CreatureCard { ID = "check", Name = "check", RawDescription = string.Empty, Faction = nation, BaseATK = atk, BaseDEF = def, Type = CardType.Creature, Mount = mount };
 		var c = new CreatureScript { Data = new CardItem(card), Owner = side, GameInstance = game, CurrentLane = game.GetLane(side, lane) };
 		c.CurrentLane.Scripts[0] = c;
 		return c;
@@ -298,7 +333,22 @@ public static class NationCheck
 			else check("card for " + gear, false);
 		}
 		check("8 gear cards with names and text", cards == 8);
-		check("The number is on the card: " + GearItem("VenomFang").Description, GearItem("VenomFang").Description.Contains("poison for 3"));
+
+		// docs/card-text.md, as far as a program can judge it.
+		string[] banned = { "health", "can't", "won't", "neighbor", "neighbour", "enemy", "dies", "falls", "killed", "next to", "for good", "fight" };
+		int written = 0;
+		foreach (CardForm form in CardDataManager.Instance.GetCards())
+		{
+			string flavor = CardText.Flavor(form);
+			if (CardText.Notes(new CardItem(form)).Contains("MISSING")) check("missing text in the notes of " + form.ID, false);
+			if (!form.ID.StartsWith("Creature_NC_") && form.Gear == Gear.None && form.Steed == global::Steed.None) continue;
+			string text = new CardItem(form).Description.Split('\n')[0];
+			string slip = banned.FirstOrDefault(word => System.Text.RegularExpressions.Regex.IsMatch(text, "\\b" + word + "\\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+			if (slip == null && text.EndsWith(".") && text.Length <= 110 && flavor.Length > 0 && flavor.Split(' ').Length <= 14) written++;
+			else check("writing rules: " + form.ID + ": " + text + " / " + flavor, false);
+		}
+		check("31 new cards follow the writing rules (" + written + ")", written == 31);
+		check("The number is on the card: " + GearItem("VenomFang").Description, GearItem("VenomFang").Description.Contains("POISON 3"));
 
 		var c = pair("VenomFang", null);
 		fight(c);
@@ -448,10 +498,133 @@ public static class NationCheck
 		{
 			if (card.Mount == Mount.Rider) riders++;
 			if (card.Mount == Mount.Beast) beasts++;
-			if (card.Mount != Mount.None && !card.RawDescription.Contains(Mounts.Describe(card.Mount))) check("text on " + card.ID, false);
+			if (card.Mount != Mount.None && !card.RawDescription.EndsWith("MOUNTED")) check("text on " + card.ID, false);
 		}
 		check("18 cards with riders, 10 with beasts: " + riders + ", " + beasts, riders == 18 && beasts == 10);
 		return bad;
+	}
+
+	private static CardItem Steed(string id)
+	{
+		return new CardItem(CardDataManager.Instance.GetCard("Spell_Mount_" + id));
+	}
+
+	// Mount cards, and creatures a Stablemaster gave a mount.
+	private static int CheckSteeds(StringBuilder report)
+	{
+		int bad = 0;
+		Action<string, bool> check = (what, ok) => { report.AppendLine((ok ? "OK " : "WRONG ") + what); if (!ok) bad++; };
+		GameState game = GameState.Instance;
+		PlayerType ai = PlayerType.Opponent, me = PlayerType.User;
+		Action clear = () =>
+		{
+			for (int i = 0; i < 4; i++) { game.GetLane(ai, i).Scripts[0] = null; game.GetLane(me, i).Scripts[0] = null; }
+			foreach (PlayerType side in new[] { ai, me }) { game.GetHand(side).Clear(); game.GetDiscardPile(side).Clear(); }
+		};
+		clear();
+		foreach (Steed steed in Enum.GetValues(typeof(Steed)))
+		{
+			if (steed == global::Steed.None) continue;
+			CardItem card = Steed(steed.ToString());
+			check(card.Form.Name + ": " + card.Description, card.Form.Steed == steed && card.Form.GetScriptClass() == typeof(GearCard) && Gears.TypeName(card.Form, "Spell") == "Mount" && !card.Form.Name.StartsWith("!!") && !card.Description.Contains("!!") && !card.Description.Contains("<val"));
+		}
+
+		// Played on a creature on foot.
+		CardItem tyrant = Steed("Tyrannosaur"), raptor = Steed("Raptor");
+		var c = Put(ai, 1, Faction.Universal, 9, 12);
+		c.Damage = 4;
+		game.DiscardCard(ai, tyrant);
+		Mounts.Saddle(c, tyrant);
+		check("Tyrannosaur makes 9/12 into 15/18 and wounds stay", c.ATK == 15 && c.DEF == 18 && c.Health == 14 && game.GetDiscardPile(ai).Count == 0);
+		c.TakeDamage(null, 50);
+		check("The mount falls: rider fights on at 3/4, card discarded", c.OnFoot && c.ATK == 3 && c.Health == 4 && c.SteedCard == null && game.GetDiscardPile(ai).Contains(tyrant));
+		Mounts.Saddle(c, raptor);
+		check("Back in the saddle at 12/12", !c.OnFoot && c.ATK == 12 && c.Health == 12);
+		Mounts.Saddle(c, Steed("Triceratops"));
+		check("The old mount goes back to hand", game.GetHand(ai).Count == 1 && game.GetHand(ai)[0] == raptor && c.ATK == 9 && c.DEF == 20);
+		c.Damage = 19;
+		Mounts.Saddle(c, raptor);
+		check("A frailer mount can't kill", c.Health == 1);
+		Mounts.Drop(c);
+		c.TakeDamage(null, 50);
+		check("Without a mount it dies for good", c.Health == 0);
+
+		// A card with its own mount: the new one replaces it.
+		clear();
+		c = Put(me, 0, Faction.Frostfang, 9, 12, Mount.Rider);
+		c.TakeDamage(null, 12);
+		Mounts.Saddle(c, Steed("Triceratops"));
+		check("A fallen rider gets up at 9/20", c.ATK == 9 && c.Health == 20 && Mounts.Ready(c));
+		check("Beasts can't ride", !Mounts.CanRide(CardDataManager.Instance.GetCard("Creature_Herculeye")) && Mounts.CanRide(CardDataManager.Instance.GetCard("Creature_NC_TideCaptain", false) ?? c.Data.Form));
+
+		// Given for good, on a trained creature.
+		clear();
+		c = Put(me, 0, Faction.Universal, 9, 12);
+		c.Data.Saddled = Steed("Tyrannosaur").Form;
+		check("Saddled card shows 15/18", c.Data.ATK == 15 && c.Data.DEF == 18 && c.ATK == 15 && c.DEF == 18 && c.Data.Description.Contains("Riding: Tyrannosaur"));
+		c.TakeDamage(null, 18);
+		check("Its rider fights on at 3/4", c.OnFoot && c.ATK == 3 && c.Health == 4);
+		c = Put(me, 0, Faction.Universal, 9, 12);
+		c.Data.Saddled = Steed("Tyrannosaur").Form;
+		Mounts.Saddle(c, raptor);
+		check("A played mount replaces it for the fight", c.ATK == 12 && c.DEF == 12);
+		new Polymorph().DoResult(c);
+		check("Polymorph takes the mount away", c.ATK == 1 && c.Health == 1 && c.SteedCard == null && !Mounts.Ready(c));
+
+		// Special mounts, in a fight and in the AI's forecast.
+		clear();
+		var a = Put(ai, 1, Faction.Universal, 9, 30);
+		c = Put(me, 2, Faction.Universal, 9, 30);
+		Mounts.Saddle(c, Steed("Ankylosaur"));
+		check("AI expects 7 through the hide", BoardForecast.Hit(a, c) == 7);
+		c.TakeDamage(a, NationTraits.AttackDamage(a, c));
+		check("Ankylosaur takes 7 of 9", c.Damage == 7);
+		c.Damage = 0;
+		c.TakeDamage(a, 1);
+		check("... but at least 1", c.Damage == 1);
+		Mounts.Saddle(a, Steed("Pterosaur"));
+		int hero = game.GetHealth(ai);
+		var stage = new GameObject("stage");      // what the rules ask of the battle screen
+		Stage<CWBattleSequenceController>(stage);
+		Stage<GameDataScript>(stage).Turn = 2;
+		CWBattleSequenceController.GetInstance().result = string.Empty;
+		a.Owner = me;
+		// The health is changed first, then the health bar, which only exists in a real battle.
+		try { NationTraits.AfterFight(game, a, c); } catch (NullReferenceException) { }
+		a.Owner = ai;
+		check("Pterosaur hits the hero for 2 (" + hero + " -> " + game.GetHealth(ai) + ")", game.GetHealth(ai) == Math.Max(0, hero - 2));
+		game.SetHealth(ai, hero);
+
+		// The AI wants each of them, and finds its fallen rider.
+		game.SetMagicPoints(ai, 5);
+		foreach (Steed steed in Enum.GetValues(typeof(Steed)))
+		{
+			if (steed == global::Steed.None) continue;
+			clear();
+			c = Put(ai, 1, Faction.Universal, 9, 12);
+			Put(me, 2, Faction.Universal, 9, 12);
+			CardItem card = Steed(steed.ToString());
+			int plain = BoardForecast.Score(game, ai), with = GearCard.EvaluateLanePlacement(ai, null, card);
+			check("AI wants " + card.Form.Name + " (" + plain + " -> " + with + ") and keeps its board as it was", with > plain && BoardForecast.Score(game, ai) == plain && c.SteedCard == null && !c.OnFoot);
+		}
+		clear();
+		Put(ai, 0, Faction.Universal, 9, 12, Mount.Rider);
+		c = Put(ai, 1, Faction.Universal, 9, 12, Mount.Rider);
+		c.TakeDamage(null, 12);
+		check("AI remounts the fallen rider", BoardForecast.ScoreGear(game, ai, raptor, game.GetLane(ai, 1)) > BoardForecast.ScoreGear(game, ai, raptor, game.GetLane(ai, 0)) && c.OnFoot);
+		clear();
+		Put(ai, 0, Faction.Swamp, 9, 12, Mount.Beast);
+		check("A mount needs somebody who can ride", !GearCard.CanPlay(ai, -1, raptor.Form));
+		clear();
+		UnityEngine.Object.DestroyImmediate(stage);
+		return bad;
+	}
+
+	private static T Stage<T>(GameObject on) where T : MonoBehaviour
+	{
+		T part = on.AddComponent<T>();
+		typeof(T).GetFields(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).First(f => f.FieldType == typeof(T)).SetValue(null, part);
+		return part;
 	}
 
 	private static int CheckFloops(StringBuilder report)

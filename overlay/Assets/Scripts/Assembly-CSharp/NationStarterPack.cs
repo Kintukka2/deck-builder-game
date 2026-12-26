@@ -21,7 +21,18 @@ public class NationStarterPack : MonoBehaviour
 			yield return new WaitForSeconds(0.5f);
 		}
 		Give(PlayerInfoScript.GetInstance());
+		OpenBox(PlayerInfoScript.GetInstance());
 		Destroy(gameObject);
+	}
+
+	// The card box starts at the port's largest size instead of growing for gems.
+	private static void OpenBox(PlayerInfoScript info)
+	{
+		if (info.MaxInventory < CardBoxManager.Instance.MaxBoxCapacity)
+		{
+			info.MaxInventory = CardBoxManager.Instance.MaxBoxCapacity;
+			info.Save();
+		}
 	}
 
 	private static bool CWQuestLoadMissing()
