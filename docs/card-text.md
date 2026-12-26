@@ -109,6 +109,14 @@ A spell happens once, so its text is an order.
 - Needing a lane of its nation's land is a rule for all nation spells, so no card says it.
 - Its name is a thing people do or carry: Forced March, Sack of Bees, Spiced Mead.
 
+## Artifacts
+
+- One effect, at most two sentences and 90 characters. A rare one can have a price: say it in a sentence of its own.
+- Say when it works: "each battle" for once a battle, "each turn", "after each win". Without that it always works.
+- "The first creature you play each battle", "Your first Spell each battle": the limit comes first.
+- The name is a thing someone could carry, drag or sit on. Its flavor line is about that thing: who had it, what
+  happened to it, or what it is like to use.
+
 ## Flavor text
 
 Rules text gives orders. Flavor text shows the world: who this is, what they would say, what it is like to stand near them.

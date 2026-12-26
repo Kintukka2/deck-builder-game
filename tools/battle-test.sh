@@ -13,6 +13,8 @@
 #   BOT_DECK_BUILDER=1                   first build a deck in the deck builder, then fight with it
 #   BOT_RUN=Swamp                        play an Expedition of that nation; BOT_RUN_WIN=1 weakens its enemies,
 #                                        BOT_RUN_LATE=40 starts just before a stable with 40 health
+#                                        BOT_RUN_ALL=1 starts with every artifact and an army from the Forge
+#                                        BOT_RUN_AT=Forge starts with two stops of that kind and 200 Silver
 #   BOT_ZOOM=Spell_NC2_Stampede         the card to enlarge for a picture
 #   BOT_CAST=Spell_NC7_ArrowStorm,...   cast each of these once, with creatures of BOT_PLAYER_CARDS on the board
 #   BOT_FLOOP=0                          the player never floops
