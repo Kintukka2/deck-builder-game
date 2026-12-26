@@ -1,0 +1,174 @@
+diff --git a/Assets/Scripts/Assembly-CSharp/CardDataManager.cs b/Assets/Scripts/Assembly-CSharp/CardDataManager.cs
+--- a/Assets/Scripts/Assembly-CSharp/CardDataManager.cs
++++ b/Assets/Scripts/Assembly-CSharp/CardDataManager.cs
+@@ -91,6 +91,7 @@ public class CardDataManager : ILoadable
+ 		{
+ 			CreatureCard CurrentCard = new CreatureCard();
+ 			FillCardData(dict, CurrentCard);
++			CurrentCard.Mount = (Mount)Enum.Parse(typeof(Mount), TFUtils.LoadString(dict, "Mount", "None"));
+ 			NationTraits.ApplyToCard(CurrentCard);
+ 			CurrentCard.ObjectName = TFUtils.LoadString(dict, "ObjectName");
+ 			CurrentCard.BaseATK = TFUtils.LoadInt(dict, "ATK");
+diff --git a/Assets/Scripts/Assembly-CSharp/CardForm.cs b/Assets/Scripts/Assembly-CSharp/CardForm.cs
+--- a/Assets/Scripts/Assembly-CSharp/CardForm.cs
++++ b/Assets/Scripts/Assembly-CSharp/CardForm.cs
+@@ -39,6 +39,8 @@ public abstract class CardForm
+ 
+ 	public Faction Faction { get; set; }
+ 
++	public Mount Mount { get; set; }
++
+ 	public Quality Quality { get; set; }
+ 
+ 	public AbilityType AbilityType { get; set; }
+diff --git a/Assets/Scripts/Assembly-CSharp/CreatureManagerScript.cs b/Assets/Scripts/Assembly-CSharp/CreatureManagerScript.cs
+--- a/Assets/Scripts/Assembly-CSharp/CreatureManagerScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/CreatureManagerScript.cs
+@@ -192,6 +192,7 @@ public class CreatureManagerScript : MonoBehaviour
+ 		GameObject gameObject = Instances[player, lane, (int)type];
+ 		if ((bool)gameObject)
+ 		{
++			MountFallen.Restore(gameObject, player, lane);
+ 			PoolManager.Release(Instances[player, lane, (int)type]);
+ 		}
+ 		Instances[player, lane, (int)type] = null;
+diff --git a/Assets/Scripts/Assembly-CSharp/CreatureScript.cs b/Assets/Scripts/Assembly-CSharp/CreatureScript.cs
+--- a/Assets/Scripts/Assembly-CSharp/CreatureScript.cs
++++ b/Assets/Scripts/Assembly-CSharp/CreatureScript.cs
+@@ -24,14 +24,27 @@ public class CreatureScript : CardScript
+ 
+ 	public float DEFFactor { get; set; }
+ 
++	// A mounted creature that has lost its mount or its rider. See Mounts.
++	public bool OnFoot { get; set; }
++
++	public int BaseATK
++	{
++		get { return OnFoot ? Mounts.Survivor(base.Data.Form.Mount, base.Data.ATK) : base.Data.ATK; }
++	}
++
++	public int BaseDEF
++	{
++		get { return OnFoot ? Mounts.Survivor(base.Data.Form.Mount, base.Data.DEF) : base.Data.DEF; }
++	}
++
+ 	public int ATK
+ 	{
+ 		get
+ 		{
+-			int num = (int)((float)(base.Data.ATK + ATKMod) * ATKFactor);
++			int num = (int)((float)(BaseATK + ATKMod) * ATKFactor);
+ 			if (num < 0)
+ 			{
+-				ATKMod = -base.Data.ATK;
++				ATKMod = -BaseATK;
+ 				num = 0;
+ 			}
+ 			return num;
+@@ -42,7 +55,7 @@ public class CreatureScript : CardScript
+ 	{
+ 		get
+ 		{
+-			return (int)((float)(base.Data.DEF + DEFMod) * DEFFactor);
++			return (int)((float)(BaseDEF + DEFMod) * DEFFactor);
+ 		}
+ 	}
+ 
+@@ -65,7 +78,7 @@ public class CreatureScript : CardScript
+ 		{
+ 			if (BoardForecast.Enabled && Enemy != null)
+ 			{
+-				return !NationTraits.UndyingReady(this) && BoardForecast.Hit(Enemy, this) > Health && BoardForecast.Hit(this, Enemy) < Enemy.Health;
++				return !NationTraits.SurvivesDeath(this) && BoardForecast.Hit(Enemy, this) > Health && BoardForecast.Hit(this, Enemy) < Enemy.Health;
+ 			}
+ 			if (Enemy != null && Enemy.ATK > Health && ATK < Enemy.Health)
+ 			{
+@@ -140,7 +153,7 @@ public class CreatureScript : CardScript
+ 		num = NationTraits.ReduceDamage(this, num);
+ 		Damage += num;
+ 		DamageLastTurn = num;
+-		NationTraits.TryUndying(this);
++		NationTraits.TrySurvive(this);
+ 		if (Health <= 0 && Source is CreatureScript && Source.CurrentLane.HasBuilding())
+ 		{
+ 			BuildingScript building = Source.CurrentLane.GetBuilding();
+diff --git a/Assets/Scripts/Assembly-CSharp/GameState.cs b/Assets/Scripts/Assembly-CSharp/GameState.cs
+--- a/Assets/Scripts/Assembly-CSharp/GameState.cs
++++ b/Assets/Scripts/Assembly-CSharp/GameState.cs
+@@ -906,7 +906,7 @@ public class GameState
+ 					continue;
+ 				}
+ 				CreatureScript creature = GetCreature(i, j);
+-				NationTraits.TryUndying(creature);
++				NationTraits.TrySurvive(creature);
+ 				if (creature.Health <= 0 && !creature.MarkedForDeath)
+ 				{
+ 					DiscardCard(i, creature.Data);
+diff --git a/Assets/Scripts/Assembly-CSharp/Polymorph.cs b/Assets/Scripts/Assembly-CSharp/Polymorph.cs
+--- a/Assets/Scripts/Assembly-CSharp/Polymorph.cs
++++ b/Assets/Scripts/Assembly-CSharp/Polymorph.cs
+@@ -153,8 +153,9 @@ public class Polymorph : SpellScript
+ 	{
+ 		CreatureScript creatureScript = target as CreatureScript;
+ 		creatureScript.FloopDisabled = true;
+-		creatureScript.ATKMod = 1 - creatureScript.Data.ATK;
+-		creatureScript.DEFMod = 1 - creatureScript.Data.DEF;
++		creatureScript.OnFoot = creatureScript.Data.Form.Mount != Mount.None;     // whatever it is now, it isn't mounted
++		creatureScript.ATKMod = 1 - creatureScript.BaseATK;
++		creatureScript.DEFMod = 1 - creatureScript.BaseDEF;
+ 		return true;
+ 	}
+ }
+diff --git a/Assets/Scripts/Assembly-CSharp/SwapATKDEFBuilding.cs b/Assets/Scripts/Assembly-CSharp/SwapATKDEFBuilding.cs
+--- a/Assets/Scripts/Assembly-CSharp/SwapATKDEFBuilding.cs
++++ b/Assets/Scripts/Assembly-CSharp/SwapATKDEFBuilding.cs
+@@ -111,8 +111,8 @@ public class SwapATKDEFBuilding : BuildingScript
+ 			if (base.CurrentLane.HasCreature())
+ 			{
+ 				CreatureScript creature = base.CurrentLane.GetCreature();
+-				int baseATK = creature.Data.Form.BaseATK;
+-				int baseDEF = creature.Data.Form.BaseDEF;
++				int baseATK = creature.BaseATK;
++				int baseDEF = creature.BaseDEF;
+ 				int aTK = creature.ATK;
+ 				int aTKMod = creature.DEF - baseATK;
+ 				creature.ATKMod = aTKMod;
+@@ -124,8 +124,8 @@ public class SwapATKDEFBuilding : BuildingScript
+ 		else if (script.Data.Form.Type == CardType.Creature && script.CurrentLane == base.CurrentLane && script.Owner == base.Owner)
+ 		{
+ 			CreatureScript creature2 = base.CurrentLane.GetCreature();
+-			int baseATK2 = creature2.Data.Form.BaseATK;
+-			int baseDEF2 = creature2.Data.Form.BaseDEF;
++			int baseATK2 = creature2.BaseATK;
++			int baseDEF2 = creature2.BaseDEF;
+ 			int aTK2 = creature2.ATK;
+ 			int aTKMod2 = creature2.DEF - baseATK2;
+ 			creature2.ATKMod = aTKMod2;
+diff --git a/Assets/Scripts/Assembly-CSharp/SwapATKDEFOpponent.cs b/Assets/Scripts/Assembly-CSharp/SwapATKDEFOpponent.cs
+--- a/Assets/Scripts/Assembly-CSharp/SwapATKDEFOpponent.cs
++++ b/Assets/Scripts/Assembly-CSharp/SwapATKDEFOpponent.cs
+@@ -152,8 +152,8 @@ public class SwapATKDEFOpponent : SpellScript
+ 	public override bool DoResult(CardScript target)
+ 	{
+ 		CreatureScript creatureScript = target as CreatureScript;
+-		int aTK = target.Data.ATK;
+-		int dEF = target.Data.DEF;
++		int aTK = creatureScript.BaseATK;
++		int dEF = creatureScript.BaseDEF;
+ 		int aTK2 = creatureScript.ATK;
+ 		int aTKMod = creatureScript.DEF - aTK;
+ 		creatureScript.ATKMod = aTKMod;
+diff --git a/Assets/Scripts/Assembly-CSharp/SwapATKDEFSelf.cs b/Assets/Scripts/Assembly-CSharp/SwapATKDEFSelf.cs
+--- a/Assets/Scripts/Assembly-CSharp/SwapATKDEFSelf.cs
++++ b/Assets/Scripts/Assembly-CSharp/SwapATKDEFSelf.cs
+@@ -152,8 +152,8 @@ public class SwapATKDEFSelf : SpellScript
+ 	public override bool DoResult(CardScript target)
+ 	{
+ 		CreatureScript creatureScript = target as CreatureScript;
+-		int baseATK = target.Data.Form.BaseATK;
+-		int baseDEF = target.Data.Form.BaseDEF;
++		int baseATK = creatureScript.BaseATK;
++		int baseDEF = creatureScript.BaseDEF;
+ 		int aTK = creatureScript.ATK;
+ 		int aTKMod = creatureScript.DEF - baseATK;
+ 		creatureScript.ATKMod = aTKMod;

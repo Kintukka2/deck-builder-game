@@ -55,7 +55,7 @@ public static class NationTraits
 	// Raised whenever a trait or matchup changes something. Used by the battle test.
 	public static event Action<string> Triggered;
 
-	private static void Report(CreatureScript creature, string what, string detail, string particle)
+	public static void Report(CreatureScript creature, string what, string detail, string particle)
 	{
 		if (Triggered != null)
 		{
@@ -93,10 +93,13 @@ public static class NationTraits
 			card.FloopCost--;
 			card.CostDescription = KFFLocalization.Get("!!CARD_FLOOPCOST").Replace("<cost>", card.FloopCost.ToString());
 		}
-		string trait = Describe(card.Faction);
-		if (trait.Length > 0)
+		string trait = (card.Mount == Mount.Beast) ? string.Empty : Describe(card.Faction);     // a beast fights on instead of Undying
+		foreach (string line in new[] { trait, Mounts.Describe(card.Mount) })
 		{
-			card.RawDescription += "\n" + trait;
+			if (line.Length > 0)
+			{
+				card.RawDescription += "\n" + line;
+			}
 		}
 	}
 
@@ -207,13 +210,19 @@ public static class NationTraits
 
 	public static bool UndyingReady(CreatureScript creature)
 	{
-		return Is(creature, Faction.Swamp) && !creature.GameInstance.UndyingUsed[(int)creature.Owner];
+		return Is(creature, Faction.Swamp) && creature.Data.Form.Mount == Mount.None && !creature.GameInstance.UndyingUsed[(int)creature.Owner];
 	}
 
-	// Undying: the first creature of a side that should die in a battle is left on 1 health.
-	public static void TryUndying(CreatureScript creature)
+	public static bool SurvivesDeath(CreatureScript creature)
 	{
-		if (creature.Health > 0 || !UndyingReady(creature))
+		return Mounts.Ready(creature) || UndyingReady(creature);
+	}
+
+	// Call whenever a creature may have run out of health.
+	// Undying: the first creature of a side that should die in a battle is left on 1 health.
+	public static void TrySurvive(CreatureScript creature)
+	{
+		if (creature.Health > 0 || Mounts.TryFall(creature) || !UndyingReady(creature))
 		{
 			return;
 		}

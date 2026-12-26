@@ -40,6 +40,39 @@ A unit is a mount (body: health, attack, movement) plus a rider (tactical abilit
 mount dies, the rider survives as a weaker foot unit. Enables mount-swapping and
 rider-only or mount-only effects. Pale Covenant: the mount outlives the rider.
 
+First version, in `Mounts.cs`; which cards are mounted is data (`patches/010-mounts.sh`):
+
+- When a mounted creature should die, it falls once instead. The rider gets up unhurt with 1/3 of the
+  card's attack and health and keeps its floop. Damage beyond what killed the mount is lost.
+- Pale Covenant: the beast fights on with 1/2 and can't floop. This replaces Undying on those cards.
+- Bonuses and penalties carry over. Kill traits such as Plunder count only the final death. Returning
+  the card to a hand brings the whole unit back, mounted.
+- Riders: the 18 new-nation cards. Beasts: Wandering Bald Man, Herculeye, Tree of Underneath, Dark Angel,
+  Pirate Bear, and their Gold versions.
+- The enemy AI counts the second life. The look is the same model, smaller, until there is art.
+- Balance is parked: with mounts, Emerald, Frostfang and Sapphire win about 60% in the simulator.
+- Next: mount cards that put a rider back in the saddle, after gear.
+
+## Gear (planned next)
+
+One mount and one piece of gear per creature. Gear belongs to the unit, buildings to the lane. Gear stays
+with the survivor when a mount falls. Hit, crit and block use the battle ring: when you attack 80% of it
+hits and 7% crits (double damage), when you defend 15% blocks and 5% counters. The enemy has no ring and
+auto-battle skips it, so both need a dice roll with the same odds. Limit crit and dodge to about a third.
+
+| Gear | Effect |
+|---|---|
+| Falconer's Eye | never misses, beats dodge |
+| Duelist's Lance | crit area three times larger |
+| Feathered Cloak | block area doubled (dodge) |
+| Venom Fang | poison: 2 damage a turn for 3 turns |
+| Net Launcher | first hit stuns: the target skips its next attack |
+| Spiked Barding | attackers take 2 damage |
+| Vampiric Banner | heals a third of the damage dealt |
+| War Banner | neighbors get +1 attack |
+
+Then the roguelite run (one act, about 6 battles, card rewards, one camp stop, a boss), then joining them up.
+
 ## Battle rules (from Card Wars, to adapt)
 
 - 4 lanes per side; lane i faces enemy lane 3-i. One creature slot and one building slot per lane.
@@ -136,6 +169,8 @@ One always-on trait per nation, for every card of that nation, in `NationTraits.
 Matchups are data (`db_RPS.json`): +25% damage, at least 1, no penalty the other way. In the ring
 Iron, Frostfang, Emerald, Skybound, Ivory, Jade, Pale, Sapphire each nation beats the next two.
 
+Pale cards with a beast have that instead of Undying (see "Core mechanic: mount and rider").
+
 The enemy AI plans around all of this: for each card it could play, `BoardForecast` plays out the next
 round with the real trait and matchup rules (its attacks, then the survivors' attacks back) and picks
 the best result. It wins about 60% against the port's own AI with equal decks.
@@ -220,6 +255,7 @@ prints nothing, so use `UnityEngine.Debug` when a message has to appear.
 ## Open questions
 
 - Revisit: switch the game to offline only (kept online for now, see "The port talks to a live server").
+- Balance work is parked until more of the game exists.
 - Going first is a big advantage: give the second player extra magic?
 - Names for the third chest tier and the fourth quality tier.
 - Timing ring: keep, or auto-resolve only?
